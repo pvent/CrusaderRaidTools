@@ -466,7 +466,6 @@ end
 
 local function create()
     win = ns.Window("CrusaderRaidToolsLoot", "Loot history", WIDTH, BEST_TOP + 34 + BEST_ROWS * BEST_H + 26)
-    ns.RestorePosition(win, "CrusaderRaidToolsLoot", "CENTER", 0, 20)
     label("Filter", 12, -39)
     win.filter = ns.EditBox(win, 200)
     win.filter:SetPoint("TOPLEFT", 50, -35)

@@ -419,7 +419,6 @@ end
 
 local function create()
     win = ns.Window("CrusaderRaidToolsAssign", "Boss assignments", LIST_X + COLS * NAME_W + 8, 54 + ROWS * ROW_H + 10)
-    ns.RestorePosition(win, "CrusaderRaidToolsAssign", "CENTER", 0, 20)
     win.raid = picker(-34, function(delta)
         for i, raid in ipairs(RAIDS) do
             if raid == boss().raid then select_(lastBoss(RAIDS[(i - 1 + delta) % #RAIDS + 1])) return end

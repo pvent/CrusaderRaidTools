@@ -6,6 +6,8 @@ local refreshers = {}
 
 local function changed()
     ns.RefreshTracker()
+    ns.RefreshBar()
+    ns.RefreshHub()
     if ns.minimapButton then ns.minimapButton:SetShown(ns.set.minimap) end
 end
 
@@ -308,6 +310,7 @@ local function raidPage(p)
     heading(-84, "Marks")
     toggle(p, 0, -104, "Keep the fixed marks on players", "markKeep")
     toggle(p, 225, -104, "Mark mobs I point at", "markHover")
+    toggle(p, 225, -126, "Mark known packs nearby", "markPacks")
     picker(p, 0, -134, "While holding", "markKey", function() return { { "ALT", "Alt" }, { "CTRL", "Ctrl" }, { "SHIFT", "Shift" } } end)
     field(p, 0, -178, "Kill order, separated by commas (skull, cross, moon)", function() return ns.set.markOrder end, function(v)
         ns.set.markOrder = table.concat(ns.SplitList(v:lower()), ", ")
@@ -332,6 +335,64 @@ local function raidPage(p)
     info:SetText("Disband saves the raid, asks once more and removes everyone. Reinvite brings the same players back into their groups.")
 end
 
+local STYLES = { { "text", "Full text" }, { "short", "Single letter" }, { "icon", "Icons" } }
+local function menuPage(p)
+    local function label(x, y, text, blue)
+        local fs = ns.Text(p, blue and 12 or 11)
+        fs:SetPoint("TOPLEFT", x, y)
+        if blue then fs:SetTextColor(0.31, 0.76, 0.97) else fs:SetTextColor(0.7, 0.76, 0.82) end
+        fs:SetText(text)
+    end
+    picker(p, 0, 0, "Menu in the window", "menuStyle", function() return STYLES end)
+
+    label(0, -48, "Quick bar", true)
+    toggle(p, 0, -66, "Show quick bar", "barShown")
+    toggle(p, 225, -66, "Lock position", "barLocked")
+    picker(p, 0, -94, "Buttons", "barStyle", function() return STYLES end)
+    picker(p, 225, -94, "Direction", "barLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
+    slider(p, 0, -138, "Button size", "barSize", 18, 44, 2)
+    slider(p, 225, -138, "Background", "barBgAlpha", 0, 1, 0.05, true)
+
+    label(0, -184, "Buttons", true)
+    label(0, -202, "On quick bar")
+    label(110, -202, "Text")
+    label(256, -202, "Letter")
+    label(312, -202, "Order")
+    for i in ipairs(ns.PAGES) do
+        local y = -218 - (i - 1) * 24
+        local function page() return ns.PageOrder()[i] end
+        local box = checkbox(p, 0, y, "", function() return ns.db.barButtons[page().key] ~= false end,
+            function(v) ns.db.barButtons[page().key] = v end)
+        box:SetWidth(100)
+        local name = ns.Text(box, 12)
+        name:SetPoint("LEFT", 21, 0)
+        onRefresh(function() name:SetText(page().label) end)
+        local function text(x, width, what, limit)
+            local e = ns.EditBox(p, width)
+            e:SetPoint("TOPLEFT", x, y)
+            e:SetMaxLetters(limit)
+            e:SetScript("OnEnterPressed", function() e:ClearFocus() end)
+            e:SetScript("OnEscapePressed", function() e:SetText(ns.PageText(page(), what)) e:ClearFocus() end)
+            e:SetScript("OnEditFocusLost", function()
+                ns.SetPageText(page(), what, e:GetText():match("^%s*(.-)%s*$"))
+                e:SetText(ns.PageText(page(), what))
+                changed()
+            end)
+            onRefresh(function() e:SetText(ns.PageText(page(), what)) end)
+        end
+        text(110, 136, "label", 12)
+        text(256, 44, "short", 2)
+        local function move(delta) ns.MovePage(i, delta) ns.RefreshOptions() changed() end
+        local up = ns.TextButton(p, "Up", 40, function() move(-1) end)
+        up:SetPoint("TOPLEFT", 312, y)
+        up:SetShown(i > 1)
+        local down = ns.TextButton(p, "Down", 46, function() move(1) end)
+        down:SetPoint("TOPLEFT", 356, y)
+        down:SetShown(i < #ns.PAGES)
+    end
+    label(0, -418, "Empty a field to get the standard text back. Drag the bar to move it.")
+end
+
 ---------------------------------------------------------------- window
 
 local function selectTab(index)
@@ -342,15 +403,14 @@ local function selectTab(index)
 end
 
 local function create()
-    win = ns.Window("CrusaderRaidToolsOptions", "CrusaderRaidTools options", 480, 530)
-    ns.RestorePosition(win, "CrusaderRaidToolsOptions", "CENTER", 0, 0)
-    for i, def in ipairs({ { "Spells", spellsPage }, { "Look", looksPage }, { "Behaviour", behaviourPage }, { "Group", groupPage }, { "Raid", raidPage } }) do
+    win = ns.Window("CrusaderRaidToolsOptions", "Options", 480, 530)
+    for i, def in ipairs({ { "Spells", spellsPage }, { "Look", looksPage }, { "Behaviour", behaviourPage }, { "Group", groupPage }, { "Raid", raidPage }, { "Menu", menuPage } }) do
         local page = CreateFrame("Frame", nil, win)
         page:SetPoint("TOPLEFT", 20, -66)
         page:SetPoint("BOTTOMRIGHT", -20, 10)
         pages[i] = page
-        tabs[i] = ns.TextButton(win, def[1], 66, function() selectTab(i) end)
-        tabs[i]:SetPoint("TOPLEFT", 20 + (i - 1) * 70, -34)
+        tabs[i] = ns.TextButton(win, def[1], 56, function() selectTab(i) end)
+        tabs[i]:SetPoint("TOPLEFT", 20 + (i - 1) * 60, -34)
         def[2](page)
     end
     local test = ns.TextButton(win, "Test mode", 80, function() SlashCmdList["CRUSADERRAIDTOOLS"]("test") end)

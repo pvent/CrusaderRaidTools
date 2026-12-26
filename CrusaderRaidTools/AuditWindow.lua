@@ -310,7 +310,6 @@ end
 
 local function create()
     win = ns.Window("CrusaderRaidToolsAudit", "Prep audit", WIDTH, 96 + ROWS * ROW_H + 66)
-    ns.RestorePosition(win, "CrusaderRaidToolsAudit", "CENTER", 0, 20)
     win.tabs = {}
     for i, v in ipairs(VIEWS) do
         win.tabs[i] = ns.TextButton(win, v.label, 78, function() view = v.key draw() end)

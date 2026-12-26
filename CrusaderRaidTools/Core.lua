@@ -98,7 +98,7 @@ end
 local function initDB()
     if type(CrusaderRaidToolsDB) ~= "table" then CrusaderRaidToolsDB = {} end
     local db = CrusaderRaidToolsDB
-    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "regroup", "settings", "enabled", "order", "pos" }) do
+    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "regroup", "barButtons", "pages", "packs", "settings", "enabled", "order", "pos" }) do
         if type(db[field]) ~= "table" then db[field] = {} end
     end
     -- Up to 2.4 the invite keywords were separated by spaces.
@@ -753,6 +753,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     end)
     ns.CreateTracker()
     ns.CreateMinimapButton()
+    ns.CreateBar()
     for name in pairs(handlers) do pcall(frame.RegisterEvent, frame, name) end
     for name in pairs(extra) do pcall(frame.RegisterEvent, frame, name) end
     frame:SetScript("OnUpdate", onUpdate)
@@ -828,7 +829,8 @@ for name, fn in pairs({
     end,
     help = function()
         ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list] | buffs | cc | unknown | invite | import | words | log | history | sync | clear | reset")
-        ns.Say("Raid leading: /crt assign | marks | loot | pulled | disband | reinvite")
+        ns.Say("Raid leading: /crt assign | marks [packs, post] | loot | pulled [raid] | disband | reinvite")
+        ns.Say("Window: /crt menu | bar [text, short, icon, lock]")
     end,
 }) do commands[name] = fn end
 

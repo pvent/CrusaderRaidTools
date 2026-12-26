@@ -1,4 +1,4 @@
--- Raid marks: fixed ones on players, and the next free one on mobs you point at with a key held.
+-- Raid marks: fixed ones on players, kill-order marks on mouseover, and known packs nearby.
 local _, ns = ...
 
 local NAMES = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
@@ -7,14 +7,27 @@ local KEYS = { ALT = "Alt", CTRL = "Ctrl", SHIFT = "Shift" }
 local RETRY = 5         -- seconds between two tries on the same player
 local QUICK = 20        -- a mark lost again within this time counts as a reversal
 local MAX_TRIES = 3     -- then somebody else wants it differently, so stop
+local PACK_ROWS = 12    -- in two columns
+local UNSEEN = 10       -- seconds until a pack we walked past gives its marks back
 
 local byWord = {}
 for i, name in ipairs(NAMES) do byWord[name:lower()] = i end
 
+local raidByKey, raidByMap = {}, {}
+for _, t in ipairs(ns.PACK_TIERS) do
+    for _, r in ipairs(t.raids) do
+        r.tier, raidByKey[r.key] = t, r
+        for _, m in ipairs(r.maps) do raidByMap[m] = r end
+    end
+end
+
 local win
+local page = "PLAYERS"  -- or the key of a raid
+local packOffset = 0
+local lastRaid = {}     -- [tier label] = raid shown last
 local tries = {}        -- [player guid] = { t, n }
 local paused            -- why the fixed marks are not being kept
-local used = {}         -- [icon] = { guid, t } of the mob that has it
+local used = {}         -- [icon] = { guid, t, + seen for mobs of a known pack } of the mob that has it
 local fighting = false
 
 local function resume()
@@ -31,10 +44,9 @@ local function mayMark()
     return true
 end
 
--- Kill order as icon numbers, and the words that are not marks.
-local function killOrder()
+local function parseMarks(text)
     local order, unknown, seen = {}, {}, {}
-    for _, word in ipairs(ns.SplitList(ns.set.markOrder)) do
+    for _, word in ipairs(ns.SplitList(text or "")) do
         local icon = byWord[word:lower()]
         if not icon then
             unknown[#unknown + 1] = word
@@ -45,8 +57,25 @@ local function killOrder()
     return order, unknown
 end
 
+local function killOrder() return parseMarks(ns.set.markOrder) end
+
 local function reserved(icon)
     return ns.set.markKeep and ns.db.marks[icon] ~= nil
+end
+
+-- { { mob, marks }, ... }: the user's list, or a copy of the suggested one.
+local function packList(raid)
+    if type(ns.db.packs[raid.key]) ~= "table" then
+        local list = {}
+        for i, r in ipairs(raid.mobs) do list[i] = { mob = r[1], marks = r[2] } end
+        ns.db.packs[raid.key] = list
+    end
+    return ns.db.packs[raid.key]
+end
+
+local function raidHere()
+    local inside, kind = IsInInstance()
+    return inside and kind == "raid" and raidByMap[select(8, GetInstanceInfo())] or nil
 end
 
 ---------------------------------------------------------------- fixed marks on players
@@ -130,7 +159,7 @@ local function clearMarks()
     C_Timer.After(2, drop)
 end
 
----------------------------------------------------------------- marks on mobs
+---------------------------------------------------------------- marks on mobs (mouseover & T4/T5 packs)
 
 local lastSaid = {}
 local function sayOnce(text) -- not on every mob
@@ -167,11 +196,15 @@ local function nextFree(order)
     end
 end
 
+local function validMob(unit)
+    return UnitExists(unit) and not UnitIsDead(unit) and not UnitIsPlayer(unit) and not UnitPlayerControlled(unit)
+        and UnitCanAttack("player", unit) and UnitIsEnemy("player", unit)
+end
+
 local function markMouseover()
     if not ns.set.markHover or not keyDown() or not IsInGroup() then return end
     local unit = "mouseover"
-    if not UnitExists(unit) or UnitIsDead(unit) or UnitIsPlayer(unit) or UnitPlayerControlled(unit)
-        or not UnitCanAttack("player", unit) or not UnitIsEnemy("player", unit) then return end
+    if not validMob(unit) then return end
     local guid, now, has = UnitGUID(unit), GetTime(), GetRaidTargetIndex(unit)
     if has then
         release(guid)
@@ -196,8 +229,76 @@ local function markMouseover()
     SetRaidTarget(unit, icon)
 end
 
-ns.On("UPDATE_MOUSEOVER_UNIT", markMouseover)
+local function packRule(name, raid)
+    name = (name or ""):gsub("%-$", ""):lower()
+    for _, r in ipairs(packList(raid)) do
+        if r.mob ~= "" and r.mob:lower() == name then return r end
+    end
+end
+
+-- True when it gave the unit a mark. now_: asked for with the button.
+local function markPackUnit(unit, now_)
+    local raid = (now_ or ns.set.markPacks) and raidHere()
+    if not raid or not validMob(unit) then return false end
+    local guid, now, has = UnitGUID(unit), GetTime(), GetRaidTargetIndex(unit)
+    for icon, u in pairs(used) do
+        if u.guid == guid then
+            if u.seen then u.seen = now end
+            if not has and now - u.t < 3 then return false end -- the server has not answered yet
+        end
+    end
+    if has then
+        if not used[has] or used[has].guid ~= guid then
+            release(guid)
+            used[has] = { guid = guid, t = now, seen = now }
+        end
+        return false
+    end
+    local rule = packRule(UnitName(unit), raid)
+    if not rule or not mayMark() then return false end
+    lookAround()
+    local icon = nextFree((parseMarks(rule.marks)))
+    if not icon then return false end
+    release(guid)
+    used[icon] = { guid = guid, t = now, seen = now }
+    SetRaidTarget(unit, icon)
+    return true
+end
+
+local function scanPacks(now_)
+    local n = 0
+    local function try(unit) if UnitExists(unit) and markPackUnit(unit, now_) then n = n + 1 end end
+    for i = 1, 40 do try("nameplate" .. i) end
+    try("mouseover")
+    for _, m in ipairs(ns.roster) do try(m.unit == "player" and "target" or m.unit .. "target") end
+    if fighting then return n end
+    for icon, u in pairs(used) do
+        if u.seen and GetTime() - u.seen > UNSEEN then used[icon] = nil end
+    end
+    return n
+end
+
+local function markNearby()
+    local ok, why = mayMark()
+    if not ok then ns.Say(why) return end
+    local raid = raidHere()
+    if not raid then ns.Say("Packs are only marked inside a raid.") return end
+    local n = scanPacks(true)
+    ns.Say(n > 0 and "Marked " .. n .. " mobs nearby." or "No mob from the " .. raid.label .. " list to mark nearby. Enemy nameplates (V) have to be on.")
+end
+
+ns.On("UPDATE_MOUSEOVER_UNIT", function()
+    markMouseover()
+    markPackUnit("mouseover")
+end)
+ns.On("PLAYER_TARGET_CHANGED", function() markPackUnit("target") end)
+ns.On("NAME_PLATE_UNIT_ADDED", function(unit) markPackUnit(unit) end)
 ns.On("MODIFIER_STATE_CHANGED", function(_, down) if down == 1 then markMouseover() end end)
+ns.On("PLAYER_ENTERING_WORLD", function()
+    ns.db.marks.packs = nil -- from a test version
+    local raid = raidHere()
+    if raid then page, packOffset = raid.key, 0 end
+end)
 ns.OnCombatLog(function(event, _, _, _, dstGuid)
     if event == "UNIT_DIED" then release(dstGuid) end
 end)
@@ -238,43 +339,84 @@ end
 
 ---------------------------------------------------------------- window
 
-local fields, toggles = {}, {}
+local fields, toggles, packRows = {}, {}, {}
 
 local function refresh()
     if not win or not win:IsShown() then return end
+    local raid = raidByKey[page]
+    local function light(b, on) b.text:SetTextColor(on and 0.31 or 0.8, on and 0.76 or 0.8, on and 0.97 or 0.8) end
+    light(win.playersTab, not raid)
+    for i, b in ipairs(win.tierTabs) do light(b, raid and raid.tier == ns.PACK_TIERS[i]) end
+    win.playersPage:SetShown(not raid)
+    win.packsPage:SetShown(raid ~= nil)
+
     for _, t in ipairs(toggles) do t.tick:SetShown(ns.set[t.key]) end
     toggles[2].text:SetText("Mark mobs I point at while holding " .. (KEYS[ns.set.markKey] or "Alt"))
-    for _, e in ipairs(fields) do
-        if not e:HasFocus() and e:GetText() ~= e.get() then e:SetText(e.get()) end
-    end
-    local marks = fixedMarks()
-    for icon, fs in pairs(win.who) do
-        fs:SetText(marks[icon] and marks[icon].name or ns.db.marks[icon] and "nobody here" or "")
-        if marks[icon] then fs:SetTextColor(0.4, 0.85, 0.45) else fs:SetTextColor(0.6, 0.6, 0.6) end
-    end
-    local order, unknown = killOrder()
-    if #unknown > 0 then
-        win.order:SetText("|cfff26666Not understood: " .. table.concat(unknown, ", ") .. "|r")
-    elseif #order == 0 then
-        win.order:SetText("|cfff26666No marks in the kill order, so mobs are not marked.|r")
+
+    if not raid then
+        for _, e in ipairs(fields) do
+            if not e:HasFocus() and e:GetText() ~= e.get() then e:SetText(e.get()) end
+        end
+        local marks = fixedMarks()
+        for icon, fs in pairs(win.who) do
+            fs:SetText(marks[icon] and marks[icon].name or ns.db.marks[icon] and "nobody here" or "")
+            if marks[icon] then fs:SetTextColor(0.4, 0.85, 0.45) else fs:SetTextColor(0.6, 0.6, 0.6) end
+        end
+        local order, unknown = killOrder()
+        if #unknown > 0 then
+            win.order:SetText("|cfff26666Not understood: " .. table.concat(unknown, ", ") .. "|r")
+        elseif #order == 0 then
+            win.order:SetText("|cfff26666No marks in the kill order, so mobs are not marked.|r")
+        else
+            win.order:SetText("A mark is free again when its mob dies or the fight is over.")
+        end
+        local ok, why = mayMark()
+        win.status:SetText(not ok and why or ns.set.markKeep and paused or "")
     else
-        win.order:SetText("A mark is free again when its mob dies or the fight is over.")
+        lastRaid[raid.tier.label] = raid
+        for i, b in ipairs(win.raidTabs) do
+            local r = raid.tier.raids[i]
+            b:SetShown(r ~= nil)
+            if r then b.text:SetText(r.label) light(b, r == raid) end
+        end
+        local list = packList(raid)
+        local unknown = {}
+        packOffset = math.max(0, math.min(packOffset, math.ceil(#list / 2) * 2 - PACK_ROWS * 2))
+        for _, r in ipairs(list) do for _, word in ipairs(select(2, parseMarks(r.marks))) do unknown[#unknown + 1] = word end end
+        for i, row in ipairs(packRows) do
+            local r = list[i + packOffset]
+            row.rule = r
+            row:SetShown(r ~= nil)
+            if r then
+                if not row.mob:HasFocus() then row.mob:SetText(r.mob) end
+                if not row.marks:HasFocus() then row.marks:SetText(r.marks) end
+                local icons = {}
+                for n, icon in ipairs((parseMarks(r.marks))) do if n <= 5 then icons[n] = "|T" .. ICON .. icon .. ":12|t" end end
+                row.icons:SetText(table.concat(icons))
+            end
+        end
+        win.packInfo:SetText(#unknown > 0 and "|cfff26666Not understood: " .. table.concat(unknown, ", ") .. "|r"
+            or #list > #packRows and string.format("%d-%d of %d, scroll for more.", packOffset + 1, math.min(#list, packOffset + #packRows), #list)
+            or "Needs enemy nameplates on (V).")
     end
-    local ok, why = mayMark()
-    win.status:SetText(not ok and why or ns.set.markKeep and paused or "")
+end
+
+-- Saves the field being typed in before the rows change.
+local function leaveRows()
+    for _, row in ipairs(packRows) do row.mob:ClearFocus() row.marks:ClearFocus() end
 end
 
 -- Clicking a button does not take the cursor out of a field, so save what is typed first.
-local function button(label, width, fn)
-    return ns.TextButton(win, label, width, function()
+local function button(parent, label, width, fn)
+    return ns.TextButton(parent, label, width, function()
         for _, e in ipairs(fields) do e.save() e:ClearFocus() end
         fn()
         refresh()
     end)
 end
 
-local function field(x, y, width, get, set)
-    local e = ns.EditBox(win, width)
+local function field(parent, x, y, width, get, set)
+    local e = ns.EditBox(parent, width)
     e:SetPoint("TOPLEFT", x, y)
     e.get = get
     function e.save()
@@ -288,8 +430,8 @@ local function field(x, y, width, get, set)
     fields[#fields + 1] = e
 end
 
-local function toggle(y, label, key)
-    local b = CreateFrame("Button", nil, win)
+local function toggle(parent, y, label, key)
+    local b = CreateFrame("Button", nil, parent)
     b:SetSize(400, 20)
     b:SetPoint("TOPLEFT", 10, y)
     local box = ns.Fill(b, "ARTWORK", 0.16, 0.18, 0.22, 1)
@@ -311,50 +453,161 @@ local function toggle(y, label, key)
     toggles[#toggles + 1] = b
 end
 
-local function note(y, text)
-    local fs = ns.Text(win, 11)
+local function note(parent, y, text)
+    local fs = ns.Text(parent, 11)
     fs:SetPoint("TOPLEFT", 10, y)
-    fs:SetWidth(400)
+    fs:SetWidth(420)
     fs:SetTextColor(0.6, 0.66, 0.72)
     fs:SetText(text)
     return fs
 end
 
+local function open(key)
+    leaveRows()
+    page, packOffset = key, 0
+    refresh()
+end
+
+local resetRaid, resetUntil -- asks once more
+local function resetPacks()
+    local raid = raidByKey[page]
+    if resetRaid ~= raid or GetTime() > resetUntil then
+        resetRaid, resetUntil = raid, GetTime() + 10
+        ns.Say("Click again to replace your " .. raid.label .. " list with the suggested one.")
+        return
+    end
+    leaveRows()
+    resetRaid, ns.db.packs[raid.key] = nil, nil
+    refresh()
+end
+
+local function addMob()
+    leaveRows()
+    local list = packList(raidByKey[page])
+    local target = validMob("target") and UnitName("target"):gsub("%-$", "") or nil
+    if target and raidByKey[page] and packRule(target, raidByKey[page]) then ns.Say(target .. " is in the list already.") return end
+    table.insert(list, 1, { mob = target or "", marks = "skull" }) -- on top, where it is seen
+    packOffset = 0
+    refresh()
+end
+
+local function newPackRow(p, i)
+    local row = CreateFrame("Frame", nil, p)
+    row:SetSize(352, 22)
+    row:SetPoint("TOPLEFT", 10 + (i - 1) % 2 * 364, -76 - math.floor((i - 1) / 2) * 23)
+    local function box(x, width, key)
+        local e = ns.EditBox(row, width)
+        e:SetPoint("LEFT", x, 0)
+        e:SetScript("OnEnterPressed", function() e:ClearFocus() end)
+        e:SetScript("OnEscapePressed", function() e:SetText(row.rule and row.rule[key] or "") e:ClearFocus() end)
+        e:SetScript("OnEditFocusLost", function()
+            if not row.rule then return end
+            local text = e:GetText():match("^%s*(.-)%s*$")
+            row.rule[key] = key == "marks" and table.concat(ns.SplitList(text:lower()), ", ") or text
+            refresh()
+        end)
+        return e
+    end
+    row.mob = box(0, 156, "mob")
+    row.marks = box(160, 106, "marks")
+    row.icons = ns.Text(row, 11)
+    row.icons:SetPoint("LEFT", 270, 0)
+    row.icons:SetWidth(60)
+    ns.TextButton(row, "x", 18, function()
+        leaveRows()
+        local list = packList(raidByKey[page])
+        for at, r in ipairs(list) do if r == row.rule then table.remove(list, at) break end end
+        refresh()
+    end):SetPoint("RIGHT", 0, 0)
+    packRows[i] = row
+end
+
 local function create()
-    win = ns.Window("CrusaderRaidToolsMarks", "Raid marks", 420, 418)
-    ns.RestorePosition(win, "CrusaderRaidToolsMarks", "CENTER", 0, 40)
-    note(-34, "Names separated by commas. The first one online and alive gets the mark.")
+    win = ns.Window("CrusaderRaidToolsMarks", "Raid marks", 736, 452)
+
+    win.playersTab = ns.TextButton(win, "Players & order", 110, function() open("PLAYERS") end)
+    win.playersTab:SetPoint("TOPLEFT", 10, -34)
+    win.tierTabs, win.raidTabs = {}, {}
+    for i, t in ipairs(ns.PACK_TIERS) do
+        win.tierTabs[i] = ns.TextButton(win, t.label, 80, function() open((lastRaid[t.label] or t.raids[1]).key) end)
+        win.tierTabs[i]:SetPoint("TOPLEFT", 126 + (i - 1) * 84, -34)
+    end
+
+    -- Page 1: Players & Order
+    local p1 = CreateFrame("Frame", nil, win)
+    p1:SetPoint("TOPLEFT", 0, -56)
+    p1:SetPoint("BOTTOMRIGHT", 0, 0)
+    win.playersPage = p1
+
+    note(p1, -4, "Names separated by commas. The first one online and alive gets the mark.")
     win.who = {}
     for icon = 8, 1, -1 do
-        local y = -54 - (8 - icon) * 24
-        local tex = win:CreateTexture(nil, "ARTWORK")
+        local y = -24 - (8 - icon) * 24
+        local tex = p1:CreateTexture(nil, "ARTWORK")
         tex:SetSize(18, 18)
         tex:SetPoint("TOPLEFT", 10, y - 1)
         tex:SetTexture(ICON .. icon)
-        local name = ns.Text(win, 12)
+        local name = ns.Text(p1, 12)
         name:SetPoint("TOPLEFT", 34, y - 3)
         name:SetText(NAMES[icon])
-        field(92, y, 220, function() return ns.db.marks[icon] or "" end, function(v)
+        field(p1, 92, y, 230, function() return ns.db.marks[icon] or "" end, function(v)
             ns.db.marks[icon] = v ~= "" and v or nil
             resume()
         end)
-        win.who[icon] = ns.Text(win, 11)
-        win.who[icon]:SetPoint("TOPLEFT", 320, y - 4)
-        win.who[icon]:SetWidth(92)
+        win.who[icon] = ns.Text(p1, 11)
+        win.who[icon]:SetPoint("TOPLEFT", 330, y - 4)
+        win.who[icon]:SetWidth(100)
     end
-    toggle(-250, "Keep the fixed marks on these players", "markKeep")
-    toggle(-272, "", "markHover")
-    note(-300, "Kill order, separated by commas (skull, cross, moon)")
-    field(10, -314, 400, function() return ns.set.markOrder end, function(v)
+    toggle(p1, -220, "Keep the fixed marks on these players", "markKeep")
+    toggle(p1, -242, "", "markHover")
+    note(p1, -268, "Kill order, separated by commas (skull, cross, moon)")
+    field(p1, 10, -282, 420, function() return ns.set.markOrder end, function(v)
         ns.set.markOrder = v:lower()
         ns.RefreshOptions()
     end)
-    win.order = note(-340, "")
-    win.status = note(-360, "")
+    win.order = note(p1, -308, "")
+    win.status = note(p1, -328, "")
     win.status:SetTextColor(1, 0.6, 0.1)
-    button("Mark now", 100, markNow):SetPoint("BOTTOMLEFT", 10, 8)
-    button("Clear all marks", 120, clearMarks):SetPoint("BOTTOM", 0, 8)
-    button("Post kill order", 120, post):SetPoint("BOTTOMRIGHT", -10, 8)
+    button(p1, "Mark now", 100, markNow):SetPoint("BOTTOMLEFT", 10, 8)
+    button(p1, "Clear all marks", 120, clearMarks):SetPoint("BOTTOM", 0, 8)
+    button(p1, "Post kill order", 120, post):SetPoint("BOTTOMRIGHT", -10, 8)
+
+    -- Page 2: packs of one raid
+    local p2 = CreateFrame("Frame", nil, win)
+    p2:SetPoint("TOPLEFT", 0, -56)
+    p2:SetPoint("BOTTOMRIGHT", 0, 0)
+    win.packsPage = p2
+    for i = 1, 3 do
+        win.raidTabs[i] = ns.TextButton(p2, "", 140, function() open(raidByKey[page].tier.raids[i].key) end)
+        win.raidTabs[i]:SetPoint("TOPLEFT", 10 + (i - 1) * 144, -4)
+    end
+    toggle(p2, -32, "Mark these mobs when they are nearby (needs leader or assistant)", "markPacks")
+    for col = 0, 1 do
+        for x, text in pairs({ [12] = "Mob", [172] = "Marks, separated by commas" }) do
+            local fs = ns.Text(p2, 10)
+            fs:SetPoint("TOPLEFT", x + col * 364, -60)
+            fs:SetTextColor(0.6, 0.7, 0.8)
+            fs:SetText(text)
+        end
+    end
+    for i = 1, PACK_ROWS * 2 do newPackRow(p2, i) end
+    win.packInfo = ns.Text(p2, 11)
+    win.packInfo:SetPoint("BOTTOMRIGHT", -12, 14)
+    win.packInfo:SetWidth(370)
+    win.packInfo:SetJustifyH("RIGHT")
+    win.packInfo:SetTextColor(0.6, 0.66, 0.72)
+    local last
+    for _, b in ipairs({ { "Add mob or target", 116, addMob }, { "Suggested list", 90, resetPacks }, { "Mark nearby now", 104, markNearby } }) do
+        local button = ns.TextButton(p2, b[1], b[2], b[3])
+        if last then button:SetPoint("LEFT", last, "RIGHT", 6, 0) else button:SetPoint("BOTTOMLEFT", 10, 10) end
+        last = button
+    end
+    p2:EnableMouseWheel(true)
+    p2:SetScript("OnMouseWheel", function(_, delta)
+        leaveRows()
+        packOffset = packOffset - delta * 4
+        refresh()
+    end)
 end
 
 function ns.ShowMarks()
@@ -366,9 +619,13 @@ end
 ns.Every(function()
     watchFight()
     keepMarks()
+    if ns.set.markPacks and IsInGroup() then scanPacks() end
     refresh()
 end)
 
 ns.Command("marks", function(arg)
-    if arg == "post" then post() else ns.ShowMarks() end
+    if arg == "post" then post() elseif arg == "packs" then
+        page = (raidHere() or raidByKey[page] or raidByKey.KARA).key
+        if win and win:IsShown() then refresh() else ns.ShowMarks() end
+    else ns.ShowMarks() end
 end)

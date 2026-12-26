@@ -382,7 +382,6 @@ end
 
 local function create()
     win = ns.Window("CrusaderRaidToolsImport", "Invite from Raid-Helper or a list", 460, 490)
-    ns.RestorePosition(win, "CrusaderRaidToolsImport", "CENTER", 0, 20)
     win.hint = ns.Text(win, 11)
     win.hint:SetPoint("TOPLEFT", 10, -34)
     win.hint:SetWidth(440)

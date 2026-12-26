@@ -274,7 +274,6 @@ end
 
 local function createWindow()
     win = ns.Window("CrusaderRaidToolsReadiness", "Raid check", TOTAL_W + 20, 200)
-    ns.RestorePosition(win, "CrusaderRaidToolsReadiness", "CENTER", 0, 60)
     for c, col in ipairs(COLUMNS) do
         local fs = ns.Text(win, 10)
         fs:SetPoint("TOPLEFT", 10 + columnX(c), -34)
@@ -290,7 +289,6 @@ local function createWindow()
         ns.RefreshReadiness()
     end)
     win.mine:SetPoint("LEFT", win.whisper, "RIGHT", 6, 0)
-    ns.TextButton(win, "Prep audit", 74, function() ns.ShowAudit() end):SetPoint("LEFT", win.mine, "RIGHT", 6, 0)
     win.summary = ns.Text(win, 11, "RIGHT")
     win.summary:SetPoint("BOTTOMRIGHT", -10, 12)
 end
