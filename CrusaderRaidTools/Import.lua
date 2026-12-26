@@ -289,13 +289,29 @@ end
 
 local function hint(text) win.hint:SetText(text) end
 
-local START = "Paste a Raid-Helper link, its event data, a CSV or a list of names, then press Read."
+local START = "Paste a Raid-Helper link, its event data or a CSV. Or type names separated by commas: Pfent, Baubau, Leafy. "
+    .. "Then press Read."
+
+-- "Pfent Baubau Leafy" would otherwise be read as one odd Discord name.
+local function commasMissing(text)
+    if not text:find("^[%a\128-\255%s]+$") or text:find("[\r\n\t]") then return false end
+    local words, members = 0, 0
+    for word in text:gmatch("%S+") do
+        words = words + 1
+        if ns.GuildMember(word) then members = members + 1 end
+    end
+    return words >= 3 or words == 2 and members == 2
+end
 
 local function read()
     local text = win.paste:GetText() or ""
     if not text:find("%S") then hint(START) return end
     dropFocus()
     ns.ReadRoster()
+    if commasMissing(text:match("^%s*(.-)%s*$")) then
+        hint("Names have to be separated by commas, not spaces: " .. text:match("^%s*(.-)%s*$"):gsub("%s+", ", "))
+        return
+    end
     local list, address, problem = ns.ReadSignups(text)
     if address then
         win.paste:SetText(address)
@@ -366,7 +382,6 @@ end
 
 local function create()
     win = ns.Window("CrusaderRaidToolsImport", "Invite from Raid-Helper or a list", 460, 490)
-    ns.RestorePosition(win, "CrusaderRaidToolsImport", "CENTER", 0, 20)
     win.hint = ns.Text(win, 11)
     win.hint:SetPoint("TOPLEFT", 10, -34)
     win.hint:SetWidth(440)

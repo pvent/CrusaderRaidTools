@@ -29,6 +29,8 @@ local function ownerName(guid, name)
     return ns.ShortName(name) or "Unknown"
 end
 
+ns.OwnerName = ownerName
+
 local function report(guid)
     local b = pending[guid]
     pending[guid] = nil
@@ -129,7 +131,6 @@ end
 function ns.ShowBreaks()
     if not win then
         win = ns.Window("CrusaderRaidToolsBreaks", "Crowd control breaks", 470, 74 + SHOWN * 17)
-        ns.RestorePosition(win, "CrusaderRaidToolsBreaks", "CENTER", 0, 40)
         win.total = ns.Text(win, 12)
         win.total:SetPoint("TOPLEFT", 10, -34)
         win.total:SetWidth(450)

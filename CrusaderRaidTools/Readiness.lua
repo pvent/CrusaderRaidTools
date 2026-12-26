@@ -274,7 +274,6 @@ end
 
 local function createWindow()
     win = ns.Window("CrusaderRaidToolsReadiness", "Raid check", TOTAL_W + 20, 200)
-    ns.RestorePosition(win, "CrusaderRaidToolsReadiness", "CENTER", 0, 60)
     for c, col in ipairs(COLUMNS) do
         local fs = ns.Text(win, 10)
         fs:SetPoint("TOPLEFT", 10 + columnX(c), -34)

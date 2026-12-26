@@ -108,62 +108,6 @@ function ns.RestorePosition(frame, key, point, x, y)
     if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else frame:SetPoint(point, UIParent, point, x, y) end
 end
 
--- Windows in order of use, the last one on top. Each gets its own range of frame levels, so the
--- text and buttons of two overlapping windows never mix.
-local stack = {}
-local function restack()
-    for i, f in ipairs(stack) do f:SetFrameLevel(i * 20) end
-end
-
-local function focus(window)
-    if stack[#stack] == window then return end
-    for i, f in ipairs(stack) do
-        if f == window then table.remove(stack, i) break end
-    end
-    stack[#stack + 1] = window
-    restack()
-end
-
--- Clicks on a button do not reach its window, so look for the topmost window under the mouse.
-local watcher = CreateFrame("Frame")
-pcall(watcher.RegisterEvent, watcher, "GLOBAL_MOUSE_DOWN")
-watcher:SetScript("OnEvent", function()
-    for i = #stack, 1, -1 do
-        if stack[i]:IsShown() and stack[i]:IsMouseOver() then focus(stack[i]) return end
-    end
-end)
-
-function ns.Window(name, title, width, height)
-    local f = CreateFrame("Frame", name, UIParent)
-    f:SetSize(width, height)
-    f:SetFrameStrata("HIGH")
-    f:EnableMouse(true)
-    f.bg = ns.Fill(f, "BACKGROUND", 0.06, 0.07, 0.09, 1)
-    f:SetScript("OnShow", focus)
-    f:SetScript("OnMouseDown", focus)
-    f.bg:SetAllPoints()
-    local bar = CreateFrame("Frame", nil, f)
-    bar:SetPoint("TOPLEFT")
-    bar:SetPoint("TOPRIGHT")
-    bar:SetHeight(26)
-    local fill = ns.Fill(bar, "BACKGROUND", 0.11, 0.13, 0.17, 1)
-    fill:SetAllPoints()
-    local accent = ns.Fill(bar, "ARTWORK", 0.31, 0.76, 0.97, 1)
-    accent:SetPoint("BOTTOMLEFT")
-    accent:SetPoint("BOTTOMRIGHT")
-    accent:SetHeight(1)
-    f.title = ns.Text(bar, 13)
-    f.title:SetPoint("LEFT", 10, 0)
-    f.title:SetText(title)
-    local close = ns.TextButton(bar, "X", 20, function() f:Hide() end)
-    close:SetPoint("RIGHT", -3, 0)
-    ns.MakeMovable(f, bar, name)
-    bar:SetScript("OnMouseDown", function() focus(f) end)
-    f:Hide()
-    if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = name end
-    return f
-end
-
 ---------------------------------------------------------------- what to show
 
 -- Made-up players so the look can be set up while solo.
@@ -476,7 +420,7 @@ function ns.CreateMinimapButton()
     b:SetScript("OnDragStop", function() b:SetScript("OnUpdate", nil) end)
     b:SetScript("OnClick", function(_, button)
         if button == "RightButton" then
-            ns.ToggleOptions()
+            ns.ToggleHub()
         else
             ns.set.shown = not ns.set.shown
             ns.RefreshTracker()
@@ -486,7 +430,7 @@ function ns.CreateMinimapButton()
         GameTooltip:SetOwner(b, "ANCHOR_LEFT")
         GameTooltip:AddLine("CrusaderRaidTools")
         GameTooltip:AddLine("Click: show or hide the tracker", 1, 1, 1)
-        GameTooltip:AddLine("Right-click: options", 1, 1, 1)
+        GameTooltip:AddLine("Right-click: open the window", 1, 1, 1)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
