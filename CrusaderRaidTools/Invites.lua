@@ -1,4 +1,4 @@
--- Raid invites by keyword, guild rank or name list, and automatic assist by guild rank.
+-- Raid invites by keyword, guild rank or name list, and automatic assist by guild rank or name.
 local _, ns = ...
 
 local INVITE_LEVEL, GIVE_UP, LIST_WAIT, CONFIRM = 70, 120, 600, 10
@@ -116,6 +116,8 @@ function ns.InviteState(name)
     return answers[name] or invited[name] and GetTime() - invited[name] < 60 and "invited" or nil
 end
 
+function ns.ClearInvites() wipe(queue) end
+
 function ns.QueueInvites(names)
     for _, name in ipairs(names) do
         answers[name] = nil
@@ -126,10 +128,10 @@ end
 ---------------------------------------------------------------- keyword
 
 local function onKeyword(text, author)
-    if not ns.set.autoInvite then return end
+    if not ns.set.autoInvite or ns.Disbanding() then return end
     text = text:lower():match("^%s*(.-)%s*$")
     local match = false
-    for word in ns.set.inviteWords:gmatch("%S+") do match = match or word == text end
+    for _, word in ipairs(ns.SplitList(ns.set.inviteWords)) do match = match or word == text end
     local name = match and ns.ShortName(author)
     if not name or name == ns.ShortName(UnitName("player")) or not canInvite() then return end
     if ns.set.inviteGuildOnly and not guild[name] then return end
@@ -138,10 +140,10 @@ end
 
 function ns.SetInviteWords(words)
     if words == "" then
-        ns.Say("Invite words: " .. ns.set.inviteWords .. ". Change with /crt words inv invite")
+        ns.Say("Invite words: " .. ns.set.inviteWords .. ". Change with /crt words inv, invite")
         return
     end
-    ns.set.inviteWords = words:lower()
+    ns.set.inviteWords = table.concat(ns.SplitList(words:lower()), ", ")
     ns.RefreshOptions()
     ns.Say("Invite words are now: " .. ns.set.inviteWords)
 end
@@ -175,12 +177,15 @@ end
 
 local function promote()
     if not IsInRaid() then wipe(promoted) return end
-    if not ns.set.autoAssist or not UnitIsGroupLeader("player") then return end
+    if not UnitIsGroupLeader("player") or not ns.set.autoAssist and ns.set.assistNames == "" then return end
+    local named = {}
+    for _, name in ipairs(ns.SplitList(ns.set.assistNames:lower())) do named[ns.ShortName(name) or name] = true end
     for i = 1, GetNumGroupMembers() do
         local name, rank = GetRaidRosterInfo(i)
         local short = ns.ShortName(name)
         local g = short and guild[short]
-        if g and rank == 0 and g.rank <= ns.set.assistRank and not promoted[short] then
+        local byRank = ns.set.autoAssist and g and g.rank <= ns.set.assistRank
+        if short and rank == 0 and (byRank or named[short:lower()]) and not promoted[short] then
             promoted[short] = true
             PromoteToAssistant("raid" .. i)
         end
@@ -197,8 +202,7 @@ end
 ns.On("CHAT_MSG_CHANNEL", function(text, author, _, channel, _, _, _, _, base)
     if ns.set.inviteChannels == "" then return end
     base = (base and base ~= "" and base or channel or ""):gsub("^%d+%.%s*", ""):lower()
-    for wanted in ns.set.inviteChannels:lower():gmatch("[^,]+") do
-        wanted = wanted:match("^%s*(.-)%s*$")
+    for _, wanted in ipairs(ns.SplitList(ns.set.inviteChannels:lower())) do
         if wanted == base or wanted == base:match("^(.-) %- ") then onKeyword(text, author) return end
     end
 end)

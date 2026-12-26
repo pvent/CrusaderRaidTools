@@ -209,12 +209,12 @@ local function behaviourPage(p)
 end
 
 -- Text field that saves when you press Enter or click elsewhere. set returns nothing.
-local function field(parent, x, y, label, get, set)
+local function field(parent, x, y, label, get, set, width)
     local text = ns.Text(parent, 11)
     text:SetPoint("TOPLEFT", x, y)
     text:SetTextColor(0.7, 0.76, 0.82)
     text:SetText(label)
-    local e = ns.EditBox(parent, 200)
+    local e = ns.EditBox(parent, width or 200)
     e:SetPoint("TOPLEFT", x, y - 14)
     e:SetScript("OnEnterPressed", function() e:ClearFocus() end)
     e:SetScript("OnEscapePressed", function() e:SetText(get()) e:ClearFocus() end)
@@ -227,35 +227,109 @@ local function field(parent, x, y, label, get, set)
 end
 
 local function groupPage(p)
-    toggle(p, 0, 0, "Auto-invite on keyword", "autoInvite")
-    toggle(p, 225, 0, "Only guild members", "inviteGuildOnly")
-    local heading = ns.Text(p, 11)
-    heading:SetPoint("TOPLEFT", 0, -30)
-    heading:SetTextColor(0.7, 0.76, 0.82)
-    heading:SetText("Look for keywords in")
-    toggle(p, 0, -46, "Whispers", "inviteWhisper")
-    toggle(p, 225, -46, "Guild chat", "inviteGuild")
-    toggle(p, 0, -68, "Officer chat", "inviteOfficer")
-    toggle(p, 225, -68, "Say and yell", "inviteSay")
-    field(p, 0, -96, "Other channels, separated by commas", function() return ns.set.inviteChannels end,
-        function(v) ns.set.inviteChannels = v end)
-    field(p, 225, -96, "Keywords, separated by spaces", function() return ns.set.inviteWords end,
-        function(v) if v ~= "" then ns.set.inviteWords = v:lower() end end)
+    local function heading(y, text)
+        local fs = ns.Text(p, 12)
+        fs:SetPoint("TOPLEFT", 0, y)
+        fs:SetTextColor(0.31, 0.76, 0.97)
+        fs:SetText(text)
+    end
+    -- Every list works the same way: separated by commas.
+    local function list(y, label, key, lower)
+        field(p, 0, y, label, function() return ns.set[key] end, function(v)
+            ns.set[key] = table.concat(ns.SplitList(lower and v:lower() or v), ", ")
+            ns.RefreshOptions()
+        end, 425)
+    end
 
-    picker(p, 0, -146, "Guild invite for", "inviteRank", ns.GuildRanks)
-    ns.TextButton(p, "Invite guild now", 130, function() ns.InviteGuild() end):SetPoint("TOPLEFT", 225, -160)
-    toggle(p, 0, -204, "Auto-assist by guild rank", "autoAssist")
-    picker(p, 225, -194, "Assist for", "assistRank", ns.GuildRanks)
-    ns.TextButton(p, "Invite from Raid-Helper or a list", 200, function() ns.ShowImport() end):SetPoint("TOPLEFT", 0, -242)
+    heading(0, "Invite by keyword")
+    toggle(p, 0, -18, "Auto-invite on keyword", "autoInvite")
+    toggle(p, 225, -18, "Only guild members", "inviteGuildOnly")
+    toggle(p, 0, -40, "Listen to whispers", "inviteWhisper")
+    toggle(p, 225, -40, "Listen to guild chat", "inviteGuild")
+    toggle(p, 0, -62, "Listen to officer chat", "inviteOfficer")
+    toggle(p, 225, -62, "Listen to say and yell", "inviteSay")
+    list(-88, "Keywords, separated by commas (inv, invite me)", "inviteWords", true)
+    list(-128, "Other channels, separated by commas (trade, lookingforgroup)", "inviteChannels")
+    local now = ns.Text(p, 11)
+    now:SetPoint("TOPLEFT", 0, -168)
+    now:SetWidth(425)
+    now:SetWordWrap(true)
+    local shown
+    local function preview()
+        local where = {}
+        for _, c in ipairs({ { "inviteWhisper", "whispers" }, { "inviteGuild", "guild" }, { "inviteOfficer", "officer" }, { "inviteSay", "say and yell" } }) do
+            if ns.set[c[1]] then where[#where + 1] = c[2] end
+        end
+        for _, name in ipairs(ns.SplitList(ns.set.inviteChannels)) do where[#where + 1] = name end
+        local words = {}
+        for i, word in ipairs(ns.SplitList(ns.set.inviteWords)) do words[i] = "|cffffffff[" .. word .. "]|r" end
+        local text
+        if not ns.set.autoInvite then text = "|cff999999Off: nobody is invited by keyword.|r"
+        elseif #words == 0 then text = "|cfff26666No keywords, so nobody is invited.|r"
+        elseif #where == 0 then text = "|cfff26666No chat selected, so nobody is invited.|r"
+        else text = "|cff66d973On:|r " .. table.concat(words, " ") .. " in " .. table.concat(where, ", ") .. ". The whole message has to match." end
+        if text ~= shown then shown = text now:SetText(text) end
+    end
+    onRefresh(preview)
+    p:SetScript("OnUpdate", preview) -- the checkboxes above change it too
+
+    heading(-206, "Invite a list")
+    picker(p, 0, -222, "Guild invite for", "inviteRank", ns.GuildRanks)
+    ns.TextButton(p, "Invite guild now", 200, function() ns.InviteGuild() end):SetPoint("TOPLEFT", 225, -236)
+    ns.TextButton(p, "Raid-Helper or names, separated by commas", 425, function() ns.ShowImport() end):SetPoint("TOPLEFT", 0, -262)
+
+    heading(-296, "Give assist automatically")
+    toggle(p, 0, -326, "By guild rank", "autoAssist")
+    picker(p, 225, -312, "Assist for", "assistRank", ns.GuildRanks)
+    list(-356, "Always these players, separated by commas (guild or not)", "assistNames")
 
     local info = ns.Text(p, 11)
-    info:SetPoint("TOPLEFT", 0, -278)
+    info:SetPoint("TOPLEFT", 0, -398)
     info:SetWidth(430)
     info:SetWordWrap(true)
     info:SetTextColor(0.6, 0.66, 0.72)
-    info:SetText("The message has to be exactly one of the keywords. For a zone channel the first word is enough, such as trade.\n\n"
-        .. "Inviting needs leader or assistant. The party becomes a raid when it gets too big. "
-        .. "Assist needs you as leader and is given once per raid, so you can take it away again.")
+    info:SetText("Inviting needs leader or assistant, giving assist needs leader. Assist is given once per raid, so you can take it away again.")
+end
+
+local function raidPage(p)
+    local function heading(y, text)
+        local fs = ns.Text(p, 12)
+        fs:SetPoint("TOPLEFT", 0, y)
+        fs:SetTextColor(0.31, 0.76, 0.97)
+        fs:SetText(text)
+    end
+    local function open(x, y, label, fn) ns.TextButton(p, label, 200, fn):SetPoint("TOPLEFT", x, y) end
+    heading(0, "Windows")
+    open(0, -20, "Assignments", function() ns.ShowAssign() end)
+    open(225, -20, "Raid marks", function() ns.ShowMarks() end)
+    open(0, -46, "Loot history", function() ns.ShowLoot() end)
+    open(225, -46, "Who pulled last", function() ns.SayPull() end)
+
+    heading(-84, "Marks")
+    toggle(p, 0, -104, "Keep the fixed marks on players", "markKeep")
+    toggle(p, 225, -104, "Mark mobs I point at", "markHover")
+    picker(p, 0, -134, "While holding", "markKey", function() return { { "ALT", "Alt" }, { "CTRL", "Ctrl" }, { "SHIFT", "Shift" } } end)
+    field(p, 0, -178, "Kill order, separated by commas (skull, cross, moon)", function() return ns.set.markOrder end, function(v)
+        ns.set.markOrder = table.concat(ns.SplitList(v:lower()), ", ")
+        ns.RefreshOptions()
+    end, 425)
+
+    heading(-230, "Pulls and loot")
+    picker(p, 0, -248, "Who pulled the boss", "pullAnnounce", function()
+        return { { "off", "Off" }, { "self", "Only to me" }, { "group", "To the group" } }
+    end)
+    toggle(p, 225, -250, "Save epic loot in raids", "lootLog")
+    toggle(p, 225, -272, "Best for whom, on item tooltips", "lootTooltip")
+
+    heading(-316, "Rebuild the raid")
+    open(0, -336, "Disband", function() ns.Disband() end)
+    open(225, -336, "Reinvite", function() ns.Reinvite() end)
+    local info = ns.Text(p, 11)
+    info:SetPoint("TOPLEFT", 0, -366)
+    info:SetWidth(430)
+    info:SetWordWrap(true)
+    info:SetTextColor(0.6, 0.66, 0.72)
+    info:SetText("Disband saves the raid, asks once more and removes everyone. Reinvite brings the same players back into their groups.")
 end
 
 ---------------------------------------------------------------- window
@@ -270,13 +344,13 @@ end
 local function create()
     win = ns.Window("CrusaderRaidToolsOptions", "CrusaderRaidTools options", 480, 530)
     ns.RestorePosition(win, "CrusaderRaidToolsOptions", "CENTER", 0, 0)
-    for i, def in ipairs({ { "Spells", spellsPage }, { "Look", looksPage }, { "Behaviour", behaviourPage }, { "Group", groupPage } }) do
+    for i, def in ipairs({ { "Spells", spellsPage }, { "Look", looksPage }, { "Behaviour", behaviourPage }, { "Group", groupPage }, { "Raid", raidPage } }) do
         local page = CreateFrame("Frame", nil, win)
         page:SetPoint("TOPLEFT", 20, -66)
         page:SetPoint("BOTTOMRIGHT", -20, 10)
         pages[i] = page
-        tabs[i] = ns.TextButton(win, def[1], 78, function() selectTab(i) end)
-        tabs[i]:SetPoint("TOPLEFT", 20 + (i - 1) * 82, -34)
+        tabs[i] = ns.TextButton(win, def[1], 66, function() selectTab(i) end)
+        tabs[i]:SetPoint("TOPLEFT", 20 + (i - 1) * 70, -34)
         def[2](page)
     end
     local test = ns.TextButton(win, "Test mode", 80, function() SlashCmdList["CRUSADERRAIDTOOLS"]("test") end)

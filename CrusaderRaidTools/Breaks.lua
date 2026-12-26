@@ -29,6 +29,8 @@ local function ownerName(guid, name)
     return ns.ShortName(name) or "Unknown"
 end
 
+ns.OwnerName = ownerName
+
 local function report(guid)
     local b = pending[guid]
     pending[guid] = nil

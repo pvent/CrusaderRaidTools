@@ -80,9 +80,12 @@ ns.DEFAULTS = {
     showUnknown = false, hideReady = false, hideOffline = false, readyFirst = true,
     readyText = "Ready", announceCasts = "off", readyCheck = true, autoCombatLog = true, showTargets = true, trackOils = true, onlyMine = false, minimap = true, minimapAngle = 210,
     buffList = true, ccBreaks = "self",
-    autoInvite = false, inviteWords = "inv invite",
+    autoInvite = false, inviteWords = "inv, invite",
     inviteWhisper = true, inviteGuild = true, inviteOfficer = false, inviteSay = false, inviteChannels = "",
-    inviteGuildOnly = true, inviteRank = 3, autoAssist = false, assistRank = 1,
+    inviteGuildOnly = true, inviteRank = 3, autoAssist = false, assistRank = 1, assistNames = "",
+    auditContent = "AUTO", auditEveryone = false,
+    pullAnnounce = "self", lootLog = true, lootTooltip = true,
+    markKeep = false, markHover = false, markKey = "ALT", markOrder = "skull, cross, moon, square, triangle, diamond, circle, star",
 }
 
 ns.FONTS = {

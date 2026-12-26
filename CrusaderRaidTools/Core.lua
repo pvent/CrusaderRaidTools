@@ -19,8 +19,36 @@ function ns.On(event, fn)
 end
 function ns.Every(fn) jobs[#jobs + 1] = fn end
 
+-- fn(event, srcGuid, srcName, srcFlags, dstGuid, dstName, dstFlags, spellId, spellName) for every combat log line,
+-- so return early. Pull hooks get the saved boss pull: { t, boss, lines, result, length }.
+local combatHooks, pullHooks, pullEndHooks = {}, {}, {}
+function ns.OnCombatLog(fn) combatHooks[#combatHooks + 1] = fn end
+function ns.OnPull(fn) pullHooks[#pullHooks + 1] = fn end
+function ns.OnPullEnd(fn) pullEndHooks[#pullEndHooks + 1] = fn end
+
+-- Extra slash commands: fn(argument in lower case, argument as typed).
+local commands = {}
+function ns.Command(name, fn) commands[name] = fn end
+
 function ns.Say(text)
     DEFAULT_CHAT_FRAME:AddMessage("|cff4fc3f7CrusaderRaidTools|r " .. text)
+end
+
+-- Several chat lines, a little apart so the server does not mute us. where: "GROUP", "RAID_WARNING", "WHISPER" with a name.
+-- Without a group they only show in your own chat.
+local nextLine = 0
+function ns.Chat(lines, where, to)
+    where = where or "GROUP"
+    if where ~= "WHISPER" and not IsInGroup() and not IsInRaid() then
+        for _, text in ipairs(lines) do ns.Say(text) end
+        return
+    end
+    if where == "RAID_WARNING" and not (IsInRaid() and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player"))) then where = "GROUP" end
+    if where == "GROUP" then where = IsInRaid() and "RAID" or "PARTY" end
+    for _, text in ipairs(lines) do
+        nextLine = math.max(nextLine + 0.35, GetTime())
+        C_Timer.After(nextLine - GetTime(), function() SendChatMessage(text, where, nil, to) end)
+    end
 end
 
 -- Server time is the same for everyone and keeps counting across /reload.
@@ -31,6 +59,16 @@ end
 -- This server can add a trailing "-" to names in combat log and addon messages.
 function ns.ShortName(name)
     return name and name:match("^[^%-]+") or nil
+end
+
+-- "inv,  invite" becomes { "inv", "invite" }. Every list in the options is separated by commas.
+function ns.SplitList(text)
+    local out = {}
+    for part in text:gmatch("[^,]+") do
+        part = part:match("^%s*(.-)%s*$")
+        if part ~= "" then out[#out + 1] = part end
+    end
+    return out
 end
 
 function ns.FormatTime(sec)
@@ -60,8 +98,14 @@ end
 local function initDB()
     if type(CrusaderRaidToolsDB) ~= "table" then CrusaderRaidToolsDB = {} end
     local db = CrusaderRaidToolsDB
-    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "unknownBuffs", "signups", "aliases", "settings", "enabled", "order", "pos" }) do
+    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "regroup", "settings", "enabled", "order", "pos" }) do
         if type(db[field]) ~= "table" then db[field] = {} end
+    end
+    -- Up to 2.4 the invite keywords were separated by spaces.
+    if not db.commaWords then
+        local words = db.settings.inviteWords
+        if type(words) == "string" and not words:find(",") then db.settings.inviteWords = words:gsub("%s+", ", ") end
+        db.commaWords = true
     end
     for k, v in pairs(ns.DEFAULTS) do
         if type(db.settings[k]) ~= type(v) then db.settings[k] = v end
@@ -79,6 +123,7 @@ local function initDB()
     end
     db.order = order
     ns.db, ns.set = db, db.settings
+    ns.CleanGear()
 
     -- Version 1 stored { [guid] = { [spellId] = { at = epoch } } }.
     if type(db.casts) == "table" then
@@ -177,8 +222,9 @@ end
 
 -- Reads the player's own talents, or those of the last inspected unit.
 local function readTalents(guid, class, inspect)
-    local ranks, seen, total = {}, {}, 0
+    local ranks, seen, total, points = {}, {}, 0, {}
     for tab = 1, 3 do
+        local before = total
         for i = 1, (GetNumTalents(tab, inspect) or 0) do
             local name, _, _, _, rank = GetTalentInfo(tab, i, inspect)
             if name then
@@ -186,6 +232,7 @@ local function readTalents(guid, class, inspect)
                 seen[name], ranks[name], total = true, rank, total + rank
             end
         end
+        points[tab] = total - before
     end
     if total == 0 then return false end -- data not here (yet), or cleared by another addon
 
@@ -220,7 +267,7 @@ local function readTalents(guid, class, inspect)
             k.mods[sp.key] = sp.mod[rank] or 0
         end
     end
-    k.talentsAt = ns.Now()
+    k.talentsAt, k.points = ns.Now(), points
     return true
 end
 
@@ -229,6 +276,7 @@ local function readSelf()
     local _, class = UnitClass("player")
     if not guid or not class then return end
     readTalents(guid, class, false)
+    ns.ReadGear("player", guid, known(guid).points)
     for _, sp in ipairs(ns.SPELLS) do
         if sp.class == class and not sp.talent then
             local has = false
@@ -278,6 +326,28 @@ local function leaveToLogTracker(guid)
     return time() - (db.lastInspect[guid] or 0) > INSPECT_REFRESH
 end
 
+-- Players the prep audit wants again now, whatever we already know.
+local wanted = {}
+function ns.Rescan()
+    readSelf()
+    local near, total = 0, 0
+    for _, m in ipairs(ns.roster) do
+        if not m.isPlayer then
+            wanted[m.guid], failures[m.guid], retryAt[m.guid] = true, nil, nil
+            total = total + 1
+            if m.online and UnitIsVisible(m.unit) and CheckInteractDistance(m.unit, 3) then near = near + 1 end
+        end
+    end
+    return near, total
+end
+
+-- For somebody outside the group, such as a new applicant.
+function ns.InspectTarget()
+    if not UnitIsPlayer("target") then ns.Say("Target a player first.") return end
+    if InCombatLockdown() or not CanInspect("target") or not CheckInteractDistance("target", 3) then ns.Say("Too far away to inspect, or in combat.") return end
+    NotifyInspect("target")
+end
+
 local function inspectNext()
     local now = GetTime()
     if pendingGuid then
@@ -290,9 +360,11 @@ local function inspectNext()
     local best
     for _, m in ipairs(ns.roster) do
         local k = ns.db.known[m.guid]
-        local fresh = k and k.talentsAt and ns.Now() - k.talentsAt < INSPECT_REFRESH
+        local gear = ns.db.gear[m.guid]
+        local fresh = k and k.talentsAt and ns.Now() - k.talentsAt < INSPECT_REFRESH and gear and ns.Now() - gear.t < INSPECT_REFRESH
+        if wanted[m.guid] then fresh = false end
         if not m.isPlayer and not fresh and m.online and now >= (retryAt[m.guid] or 0)
-            and not leaveToLogTracker(m.guid) and UnitIsVisible(m.unit) and CheckInteractDistance(m.unit, 3) and CanInspect(m.unit)
+            and (wanted[m.guid] or not leaveToLogTracker(m.guid)) and UnitIsVisible(m.unit) and CheckInteractDistance(m.unit, 3) and CanInspect(m.unit)
             and (not best or (attemptedAt[m.guid] or 0) < (attemptedAt[best.guid] or 0)) then
             best = m
         end
@@ -309,8 +381,16 @@ local function onInspectReady(guid)
     guid = guid or lastInspectGuid
     if not guid or guid ~= lastInspectGuid then return end
     local m = ns.byGuid[guid]
-    local good = m and readTalents(guid, m.class, true)
-    if good then failures[guid], retryAt[guid] = nil, nil end
+    local unit = m and m.unit or UnitGUID("target") == guid and "target"
+    local _, class = UnitClass(unit or "none")
+    local good = class and readTalents(guid, class, true)
+    local dressed = good and ns.ReadGear(unit, guid, known(guid).points)
+    if good then
+        failures[guid], retryAt[guid] = nil, nil
+        if dressed then wanted[guid] = nil else retryAt[guid] = GetTime() + 10 end -- items still loading
+        if not m then ns.db.known[guid] = nil end
+        ns.RefreshAudit()
+    end
     if guid == pendingGuid then
         if not good then inspectFailed(guid) end
         pendingGuid = nil
@@ -508,10 +588,11 @@ local function trackOil(event, srcGuid, dstGuid, spellId, enchant)
 end
 
 local function onCombatLog()
-    local _, event, _, srcGuid, srcName, _, _, dstGuid, dstName, _, _, spellId, spellName = CombatLogGetCurrentEventInfo()
+    local _, event, _, srcGuid, srcName, srcFlags, _, dstGuid, dstName, dstFlags, _, spellId, spellName = CombatLogGetCurrentEventInfo()
     trackOil(event, srcGuid, dstGuid, spellId, spellId)
     if event == "UNIT_DIED" then ns.BossDied(dstName) end
     ns.TrackBreaks(event, srcGuid, srcName, dstGuid, dstName, spellId, spellName)
+    for _, fn in ipairs(combatHooks) do fn(event, srcGuid, srcName, srcFlags, dstGuid, dstName, dstFlags, spellId, spellName) end
     if event ~= "SPELL_CAST_SUCCESS" and event ~= "SPELL_RESURRECT" then return end
     local sp = ns.byId[spellId] or ns.byName[spellName]
     if not sp or (event == "SPELL_RESURRECT" and sp.key ~= "REB") then return end
@@ -553,12 +634,15 @@ local function snapshotPull(name)
     snaps[#snaps + 1] = active
     while #snaps > MAX_SNAPSHOTS do table.remove(snaps, 1) end
     ns.RememberUnknownBuffs()
+    for _, fn in ipairs(pullHooks) do fn(active) end
 end
 
 local function finishPull(result)
     if not active then return end
     active.result, active.length = result, ns.Now() - active.t - (quiet or 0)
+    local done = active
     active = nil
+    for _, fn in ipairs(pullEndHooks) do fn(done) end
 end
 
 -- Without boss events from the server: the fight is over once nobody has been in combat for 5 seconds.
@@ -602,6 +686,7 @@ local handlers = {
         ns.UpdateRoster()
         readSelf()
         checkAutoCombatLog()
+        ns.AuditContent() -- remembers the raid
         wasGrouped = channel() ~= nil
         C_Timer.After(3, requestSync)
     end,
@@ -676,7 +761,7 @@ end)
 
 ---------------------------------------------------------------- commands
 
-local commands = {
+for name, fn in pairs({
     show = function() ns.set.shown = not ns.set.shown end,
     lock = function()
         ns.set.locked = not ns.set.locked
@@ -703,6 +788,9 @@ local commands = {
         end
         if n == 0 then ns.Say("No unrecognised food, flask or elixir buffs so far.") end
     end,
+    audit = function(arg)
+        if arg == "target" then ns.InspectTarget() elseif arg == "list" then ns.AuditSummary() else ns.ShowAudit() end
+    end,
     invite = function() ns.InviteGuild() end,
     import = function() ns.ShowImport() end,
     words = function(arg) ns.SetInviteWords(arg) end,
@@ -725,6 +813,7 @@ local commands = {
         for i = math.max(1, #snaps - 4), #snaps do
             local s = snaps[i]
             ns.Say(date("%m/%d %H:%M ", s.t) .. s.boss .. (s.result and string.format(" - %s after %s", s.result, ns.FormatTime(s.length)) or ""))
+            if s.puller then ns.Say("  " .. s.puller) end
             for _, line in ipairs(snaps[i].lines) do ns.Say("  " .. line) end
         end
     end,
@@ -738,17 +827,19 @@ local commands = {
         ReloadUI()
     end,
     help = function()
-        ns.Say("/crt - options | show | lock | test | check [raid] | buffs | cc | unknown | invite | import | words | log | history | sync | clear | reset")
+        ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list] | buffs | cc | unknown | invite | import | words | log | history | sync | clear | reset")
+        ns.Say("Raid leading: /crt assign | marks | loot | pulled | disband | reinvite")
     end,
-}
+}) do commands[name] = fn end
 
 SLASH_CRUSADERRAIDTOOLS1 = "/crt"
 SlashCmdList["CRUSADERRAIDTOOLS"] = function(msg)
-    local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    local cmd, typed = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    cmd = cmd:lower()
     if cmd == "" or cmd == "config" or cmd == "options" then
         ns.ToggleOptions()
     else
-        (commands[cmd] or commands.help)(arg)
+        (commands[cmd] or commands.help)(typed:lower(), typed)
     end
     ns.RefreshTracker()
 end

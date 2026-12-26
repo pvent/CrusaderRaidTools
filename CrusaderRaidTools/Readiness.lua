@@ -290,6 +290,7 @@ local function createWindow()
         ns.RefreshReadiness()
     end)
     win.mine:SetPoint("LEFT", win.whisper, "RIGHT", 6, 0)
+    ns.TextButton(win, "Prep audit", 74, function() ns.ShowAudit() end):SetPoint("LEFT", win.mine, "RIGHT", 6, 0)
     win.summary = ns.Text(win, 11, "RIGHT")
     win.summary:SetPoint("BOTTOMRIGHT", -10, 12)
 end
