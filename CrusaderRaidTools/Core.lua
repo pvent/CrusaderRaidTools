@@ -102,7 +102,7 @@ end
 local function initDB()
     if type(CrusaderRaidToolsDB) ~= "table" then CrusaderRaidToolsDB = {} end
     local db = CrusaderRaidToolsDB
-    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "regroup", "barButtons", "pages", "packs", "settings", "enabled", "order", "pos" }) do
+    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "pally", "manaWatch", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "regroup", "barButtons", "pages", "packs", "settings", "enabled", "order", "pos" }) do
         if type(db[field]) ~= "table" then db[field] = {} end
     end
     -- Up to 2.4 the invite keywords were separated by spaces.
@@ -410,8 +410,9 @@ local function channel()
     if IsInGroup() then return "PARTY" end
 end
 
-local function send(msg)
-    if channel() and #queue < 200 then queue[#queue + 1] = msg end
+-- prefix: for messages of another addon, such as PallyPower.
+local function send(msg, prefix)
+    if channel() and #queue < 200 then queue[#queue + 1] = { prefix or PREFIX, msg } end
 end
 
 ns.Send = send
@@ -419,7 +420,10 @@ ns.Send = send
 local function flushQueue()
     local ch = channel()
     if not ch then wipe(queue) return end
-    if queue[1] and C_ChatInfo then C_ChatInfo.SendAddonMessage(PREFIX, table.remove(queue, 1), ch) end
+    if queue[1] and C_ChatInfo then
+        local m = table.remove(queue, 1)
+        C_ChatInfo.SendAddonMessage(m[1], m[2], ch)
+    end
 end
 
 -- Cooldown left on one of our own spells; nil if the client cannot tell.
@@ -736,6 +740,7 @@ local function onUpdate(_, elapsed)
     flushQueue()
     ns.UpdateRoster()
     ns.RefreshTracker()
+    ns.RefreshMana()
     if slow >= 1 then
         slow = 0
         inspectNext()
@@ -762,6 +767,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         lastInspectGuid, lastInspectAt = UnitGUID(unit), GetTime()
     end)
     ns.CreateTracker()
+    ns.CreateMana()
     ns.CreateMinimapButton()
     ns.CreateBar()
     ns.CreateMarkBar()
@@ -777,7 +783,7 @@ for name, fn in pairs({
     show = function() ns.TogglePanel("tracker") end,
     lock = function()
         ns.set.locked = not ns.set.locked
-        ns.Say(ns.set.locked and "Tracker locked." or "Tracker unlocked.")
+        ns.Say(ns.set.locked and "Cooldowns locked." or "Cooldowns unlocked.")
     end,
     test = function()
         ns.testMode = not ns.testMode
@@ -837,8 +843,8 @@ for name, fn in pairs({
         ReloadUI()
     end,
     help = function()
-        ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list] | buffs | cc | unknown | invite | import | words | log | history | sync | clear | reset")
-        ns.Say("Raid leading: /crt assign | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite")
+        ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list] | buffs | mana [post, edit] | cc | unknown | invite | import | words | log | history | sync | clear | reset")
+        ns.Say("Raid leading: /crt assign | bless [test, post] | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite")
         ns.Say("Window: /crt menu | bar [text, short, icon, lock] | bars [all]")
     end,
 }) do commands[name] = fn end

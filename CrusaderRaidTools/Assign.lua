@@ -215,13 +215,15 @@ local KICKS = { ROGUE = 1, WARRIOR = 2, SHAMAN = 3, MAGE = 5 }        -- Counter
 local MAX_KICKS = 5
 
 -- tank, heal, melee, ranged or caster. Not inspected yet: healing classes count as healers, nobody as a tank.
-local function roleKind(m, content)
+local function roleOf(m, content)
     local g = ns.db.gear[m.guid]
     if not g and ns.db.roles[m.name] then g = { name = m.name, class = m.class, items = {} } end
     local role = g and ns.AuditRole(g, content)
-    if role then return role.kind end
-    return HEALER[m.class] and "heal" or nil
+    if role then return role.key, role.kind end
+    return nil, HEALER[m.class] and "heal" or nil
 end
+local function roleKind(m, content) return (select(2, roleOf(m, content))) end
+function ns.RoleOf(m) return roleOf(m, (ns.AuditContent())) end
 
 function ns.IsTank(m) return roleKind(m, (ns.AuditContent())) == "tank" end
 

@@ -3,7 +3,8 @@ local _, ns = ...
 
 -- on, where: names of the settings. frame: global name, to know what can be seen right now.
 ns.PANELS = {
-    { key = "tracker", label = "Cooldown tracker", on = "shown", where = "visibility", frame = "CrusaderRaidToolsTracker", refresh = function() ns.RefreshTracker() end },
+    { key = "tracker", label = "Cooldowns", on = "shown", where = "visibility", frame = "CrusaderRaidToolsTracker", refresh = function() ns.RefreshTracker() end },
+    { key = "mana", label = "Mana", on = "manaShown", where = "manaWhere", frame = "CrusaderRaidToolsMana", refresh = function() ns.RefreshMana() end },
     { key = "buffs", label = "My buffs", on = "buffList", where = "buffWhere", frame = "CrusaderRaidToolsBuffs", refresh = function() ns.RefreshBuffs() end },
     { key = "marks", label = "Marks bar", on = "markBar", where = "markWhere", frame = "CrusaderRaidToolsMarkBar", refresh = function() ns.marks.RefreshBar() end },
     { key = "bar", label = "Quick bar", on = "barShown", where = "barWhere", frame = "CrusaderRaidToolsBar", refresh = function() ns.RefreshBar() end },
@@ -43,7 +44,20 @@ function ns.PanelOn(key)
     return opened[key] == zone() or (RULES[ns.set[p.where]] or RULES.always)() and true or false
 end
 
+local was = {} -- [key] = its two settings, to notice a change in the options
+local function remember()
+    for _, p in ipairs(ns.PANELS) do was[p.key] = tostring(ns.set[p.on]) .. ns.set[p.where] end
+end
+-- After a change in the options the setting counts again, not the button used before.
+function ns.PanelsEdited()
+    for _, p in ipairs(ns.PANELS) do
+        if was[p.key] ~= tostring(ns.set[p.on]) .. ns.set[p.where] then opened[p.key] = nil end
+    end
+    remember()
+end
+
 local function changed()
+    remember()
     for _, p in ipairs(ns.PANELS) do p.refresh() end
     ns.RefreshBars()
     ns.RefreshOptions()

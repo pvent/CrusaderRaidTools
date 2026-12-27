@@ -8,6 +8,7 @@ ns.PAGES = {
     { key = "audit", label = "Audit", short = "A", tip = "Prep audit", win = "Audit", icon = "Interface\\Icons\\INV_Chest_Plate06", fn = function() ns.ShowAudit() end },
     { key = "check", label = "Check", short = "C", tip = "Raid check: food, flasks, buffs", win = "Readiness", icon = "Interface\\Icons\\INV_Misc_Food_15", fn = function() ns.ShowReadiness() end },
     { key = "assign", label = "Assign", short = "S", tip = "Boss assignments", win = "Assign", icon = "Interface\\Icons\\INV_Misc_Note_01", fn = function() ns.ShowAssign() end },
+    { key = "bless", label = "Blessings", short = "P", tip = "Paladin blessings, shared with PallyPower", win = "Blessings", icon = "Interface\\Icons\\Spell_Magic_GreaterBlessingofKings", fn = function() ns.ShowBlessings() end },
     { key = "marks", label = "Marks", short = "M", tip = "Raid marks for players and packs", win = "Marks", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", fn = function() ns.ShowMarks() end },
     { key = "loot", label = "Loot", short = "L", tip = "Loot history and who gains most", win = "Loot", icon = "Interface\\Icons\\INV_Misc_Bag_08", fn = function() ns.ShowLoot() end },
     { key = "import", label = "Invites", short = "I", tip = "Invite from Raid-Helper or a list", win = "Import", icon = "Interface\\Icons\\INV_Letter_15", fn = function() ns.ShowImport() end },

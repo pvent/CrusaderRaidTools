@@ -5,7 +5,9 @@ local win, pages, tabs = nil, {}, {}
 local refreshers = {}
 
 local function changed()
+    ns.PanelsEdited()
     ns.RefreshTracker()
+    ns.RefreshMana()
     ns.RefreshBar()
     ns.RefreshHub()
     ns.marks.RefreshBar()
@@ -153,63 +155,169 @@ local function spellsPage(p)
     end
 end
 
-local function looksPage(p)
-    picker(p, 0, 0, "Font", "font", mediaChoices(ns.FONTS, "font"))
-    picker(p, 225, 0, "Bar texture", "texture", mediaChoices(ns.TEXTURES, "statusbar"))
-    slider(p, 0, -48, "Font size", "fontSize", 8, 20, 1)
-    slider(p, 225, -48, "Overall scale", "scale", 0.5, 2, 0.05, true)
-    slider(p, 0, -90, "Row width", "width", 120, 400, 5)
-    slider(p, 225, -90, "Row height", "rowHeight", 12, 36, 1)
-    slider(p, 0, -132, "Space between rows", "spacing", 0, 10, 1)
-    slider(p, 225, -132, "Space between spells", "groupGap", 0, 20, 1)
-    slider(p, 0, -174, "Window background", "bgAlpha", 0, 1, 0.05, true)
-    slider(p, 225, -174, "Row background", "rowAlpha", 0, 1, 0.05, true)
-    slider(p, 0, -216, "Cooldown bar strength", "barAlpha", 0, 1, 0.05, true)
-    slider(p, 225, -216, "Rows per column", "maxRows", 5, 40, 1)
-    toggle(p, 0, -262, "Class-coloured names", "classNames")
-    toggle(p, 225, -262, "Cooldown bars", "showBars")
-    toggle(p, 0, -286, "Spell name above each group", "groupHeaders")
-    toggle(p, 225, -286, "Title bar", "showTitle")
-    toggle(p, 0, -310, "Text outline", "outline")
-    toggle(p, 225, -310, "Grow upwards", "growUp")
+-- Every window has the same pages, so the settings of each one differ only by a prefix: width, manaWidth, buffWidth.
+function ns.OptionKey(prefix, name)
+    return prefix == "" and name or prefix .. name:sub(1, 1):upper() .. name:sub(2)
 end
 
-local function behaviourPage(p)
-    picker(p, 0, 0, "Show the tracker", "visibility", function() return ns.WHERE end)
-    picker(p, 225, 0, "Announce tracked casts", "announceCasts", function()
-        return { { "off", "Off" }, { "self", "Only to me" }, { "group", "To the group" } }
-    end)
-    toggle(p, 0, -52, "Show tracker", "shown")
-    toggle(p, 225, -52, "Lock position", "locked")
-    toggle(p, 0, -76, "Click through rows", "clickThrough")
-    toggle(p, 225, -76, "Minimap button", "minimap")
-    toggle(p, 0, -100, "Ready ones first", "readyFirst")
-    toggle(p, 225, -100, "Only show used or unavailable", "hideReady")
-    toggle(p, 0, -124, "Hide offline players", "hideOffline")
-    toggle(p, 225, -124, "Show unconfirmed spells as ?", "showUnknown")
-    toggle(p, 0, -148, "Open raid check on ready check", "readyCheck")
-    toggle(p, 225, -148, "Auto-start combat log in instances", "autoCombatLog")
-    toggle(p, 0, -172, "Show who a spell was used on", "showTargets")
-    toggle(p, 225, -172, "Weapon oils in raid check", "trackOils")
+local function looksPage(prefix)
+    return function(p)
+        local y = 0
+        -- Two columns; settings this window does not have are left out.
+        local function flow(height, items, make)
+            local n = 0
+            for _, item in ipairs(items) do
+                local key = ns.OptionKey(prefix, item[2])
+                if ns.DEFAULTS[key] ~= nil then
+                    make(n % 2 * 225, y - math.floor(n / 2) * height, item, key)
+                    n = n + 1
+                end
+            end
+            y = y - math.ceil(n / 2) * height
+        end
+        flow(48, { { "Font", "font", ns.FONTS, "font" }, { "Bar texture", "texture", ns.TEXTURES, "statusbar" } },
+            function(x, at, item, key) picker(p, x, at, item[1], key, mediaChoices(item[3], item[4])) end)
+        flow(42, {
+            { "Font size", "fontSize", 8, 20, 1 }, { "Overall scale", "scale", 0.5, 2, 0.05, true },
+            { "Row width", "width", 120, 400, 5 }, { "Row height", "rowHeight", 12, 36, 1 },
+            { "Space between rows", "spacing", 0, 10, 1 }, { "Space between spells", "groupGap", 0, 20, 1 },
+            { "Window background", "bgAlpha", 0, 1, 0.05, true }, { "Row background", "rowAlpha", 0, 1, 0.05, true },
+            { "Bar strength", "barAlpha", 0, 1, 0.05, true }, { prefix == "buff" and "Most rows" or "Rows per column", "maxRows", 5, 40, 1 },
+        }, function(x, at, item, key) slider(p, x, at, item[1], key, item[3], item[4], item[5], item[6]) end)
+        y = y - 4
+        flow(24, {
+            { "Class-coloured names", "classNames" }, { "Bars", "showBars" }, { "Spell name above each group", "groupHeaders" },
+            { "Title bar", "showTitle" }, { "Text outline", "outline" }, { "Grow upwards", "growUp" },
+        }, function(x, at, item, key) toggle(p, x, at, item[1], key) end)
+    end
+end
 
-    toggle(p, 0, -196, "List of players needing my buffs", "buffList")
-    picker(p, 0, -230, "Crowd control breaks in chat", "ccBreaks", function()
-        return { { "off", "Off" }, { "self", "Only to me" }, { "group", "To the group" } }
-    end)
-    local breaks = ns.TextButton(p, "Show breaks", 100, function() ns.ShowBreaks() end)
-    breaks:SetPoint("TOPLEFT", 225, -244)
-    ns.TextButton(p, "Bars and where they show", 200, function() ns.ToggleBars() end):SetPoint("TOPLEFT", 225, -196)
+-- The same first rows for every window.
+local function windowRows(p, on, where, locked, clickThrough)
+    toggle(p, 0, 0, "Show this window", on)
+    toggle(p, 0, -24, "Lock position", locked)
+    picker(p, 225, 0, "Where it shows", where, function() return ns.WHERE end)
+    if clickThrough then toggle(p, 0, -48, "Click through rows", clickThrough) end
+end
 
-    local info = ns.Text(p, 11)
-    info:SetPoint("TOPLEFT", 0, -286)
-    info:SetWidth(430)
-    info:SetWordWrap(true)
-    info:SetTextColor(0.6, 0.66, 0.72)
+local function hint(p, y, text)
+    local fs = ns.Text(p, 11)
+    fs:SetPoint("TOPLEFT", 0, y)
+    fs:SetWidth(430)
+    fs:SetWordWrap(true)
+    fs:SetTextColor(0.6, 0.66, 0.72)
+    fs:SetText(text)
+    return fs
+end
+
+local function heading(p, y, text)
+    local fs = ns.Text(p, 12)
+    fs:SetPoint("TOPLEFT", 0, y)
+    fs:SetTextColor(0.31, 0.76, 0.97)
+    fs:SetText(text)
+end
+
+local function cooldownBehaviour(p)
+    windowRows(p, "shown", "visibility", "locked", "clickThrough")
+    toggle(p, 0, -84, "Ready ones first", "readyFirst")
+    toggle(p, 225, -84, "Only show used or unavailable", "hideReady")
+    toggle(p, 0, -108, "Hide offline players", "hideOffline")
+    toggle(p, 225, -108, "Show unconfirmed spells as ?", "showUnknown")
+    toggle(p, 0, -132, "Show who a spell was used on", "showTargets")
+    local info = hint(p, -172, "")
     onRefresh(function()
         local done, total = ns.TalentProgress()
         info:SetText(string.format("Talents confirmed: %d of %d.\n\nTalent spells such as Pain Suppression, Mana Tide or Last Stand "
             .. "appear once a player has been inspected (close by, out of combat), uses the spell, or runs this addon too.", done, total))
     end)
+end
+
+-- Which kinds of players, then your own choice per player.
+local function manaPlayers(p)
+    heading(p, 0, "Watch these")
+    for i, def in ipairs(ns.MANA_KINDS) do
+        toggle(p, (i - 1) % 2 * 225, -20 - math.floor((i - 1) / 2) * 22, def.label, def.key)
+    end
+    heading(p, -120, "Or choose per player")
+    hint(p, -138, "Click a name: auto (as chosen above), always, never. It is remembered for the next raid.")
+    local buttons = {}
+    local empty = hint(p, -170, "")
+    local function draw()
+        local list = {}
+        for _, m in ipairs(ns.roster) do if not ns.NO_MANA[m.class] then list[#list + 1] = m end end
+        table.sort(list, function(a, b)
+            if a.class ~= b.class then return a.class < b.class end
+            return a.name < b.name
+        end)
+        empty:SetText(#list == 0 and "Nobody with mana in your group." or "")
+        for i = 1, math.max(#list, #buttons) do
+            local m, b = list[i], buttons[i]
+            if m and not b then
+                b = ns.TextButton(p, "", 142, function(self)
+                    ns.NextManaWatch(self.m)
+                    draw()
+                end)
+                buttons[i] = b
+                b:SetHeight(18)
+                b:SetPoint("TOPLEFT", (i - 1) % 3 * 146, -160 - math.floor((i - 1) / 3) * 20)
+                b.text:ClearAllPoints()
+                b.text:SetPoint("LEFT", 5, 0)
+                b.text:SetWidth(84)
+                b.text:SetJustifyH("LEFT")
+                b.state = ns.Text(b, 10, "RIGHT")
+                b.state:SetPoint("RIGHT", -5, 0)
+            end
+            b:SetShown(m ~= nil)
+            b.m = m
+            if m then
+                local own, on = ns.db.manaWatch[m.name], ns.ManaWatched(m)
+                local c = RAID_CLASS_COLORS[m.class] or { r = 1, g = 1, b = 1 }
+                b.text:SetText(m.name)
+                b.text:SetTextColor(c.r, c.g, c.b)
+                b.text:SetAlpha(on and 1 or 0.45)
+                b.state:SetText(own == nil and (on and "auto: on" or "auto: off") or own and "always" or "never")
+                if own == nil then b.state:SetTextColor(0.6, 0.66, 0.72) elseif own then b.state:SetTextColor(0.4, 0.85, 0.45) else b.state:SetTextColor(0.95, 0.4, 0.4) end
+            end
+        end
+    end
+    ns.TextButton(p, "All back to auto", 110, function() wipe(ns.db.manaWatch) ns.RefreshMana() draw() end):SetPoint("BOTTOMLEFT", 0, 4)
+    onRefresh(draw)
+    ns.Every(function() if p:IsVisible() then draw() end end)
+end
+
+local function manaBehaviour(p)
+    windowRows(p, "manaShown", "manaWhere", "manaLocked", "manaClickThrough")
+    toggle(p, 0, -84, "Lowest mana first", "manaLowFirst")
+    toggle(p, 225, -84, "Hide offline players", "manaHideOffline")
+    toggle(p, 0, -108, "Hide dead players", "manaHideDead")
+    toggle(p, 225, -108, "Show Innervate and drinking", "manaStatus")
+    picker(p, 0, -144, "Mana as", "manaText", function() return { { "percent", "Percent" }, { "amount", "Amount" }, { "both", "Both" } } end)
+    slider(p, 225, -144, "Red at or below", "manaLow", 0.05, 0.75, 0.05, true)
+    hint(p, -198, "The title shows the average of everybody watched who is alive. Shift-click a row to tell the group, shift-right-click to stop watching that player.")
+end
+
+local function buffChoice(p)
+    heading(p, 0, "Show these buffs")
+    local list = ns.ClassBuffs()
+    if #list == 0 then hint(p, -22, "Your class has no buffs to give to others.") end
+    for i, c in ipairs(list) do
+        checkbox(p, (i - 1) % 2 * 225, -22 - math.floor((i - 1) / 2) * 24, c.buff.label .. (c.extra and " (optional)" or ""),
+            function() return ns.BuffWanted(c) end,
+            function(on) ns.WantBuff(c, on) ns.RefreshOptions() end)
+    end
+    local _, class = UnitClass("player")
+    if class ~= "PALADIN" then return end
+    heading(p, -84, "Blessings")
+    toggle(p, 0, -104, "Follow the assignments", "buffPally")
+    ns.TextButton(p, "Open blessing assignments", 200, function() ns.ShowBlessings() end):SetPoint("TOPLEFT", 225, -104)
+    hint(p, -132, "Only the blessings assigned to you are listed, from the Blessings page or PallyPower. Without assignments the list suggests one per player.")
+end
+
+local function buffBehaviour(p)
+    windowRows(p, "buffList", "buffWhere", "buffLocked")
+    toggle(p, 0, -84, "Hide players out of range", "buffHideFar")
+    slider(p, 225, -84, "Minutes left before it is listed", "buffSoon", 1, 10, 1)
+    hint(p, -132, "The game does not allow click-casting changes in combat, so the list hides during fights and changes here apply afterwards.")
 end
 
 -- Text field that saves when you press Enter or click elsewhere. set returns nothing.
@@ -231,12 +339,7 @@ local function field(parent, x, y, label, get, set, width)
 end
 
 local function groupPage(p)
-    local function heading(y, text)
-        local fs = ns.Text(p, 12)
-        fs:SetPoint("TOPLEFT", 0, y)
-        fs:SetTextColor(0.31, 0.76, 0.97)
-        fs:SetText(text)
-    end
+    local function heading_(y, text) heading(p, y, text) end
     -- Every list works the same way: separated by commas.
     local function list(y, label, key, lower)
         field(p, 0, y, label, function() return ns.set[key] end, function(v)
@@ -245,7 +348,7 @@ local function groupPage(p)
         end, 425)
     end
 
-    heading(0, "Invite by keyword")
+    heading_(0, "Invite by keyword")
     toggle(p, 0, -18, "Auto-invite on keyword", "autoInvite")
     toggle(p, 225, -18, "Only guild members", "inviteGuildOnly")
     toggle(p, 0, -40, "Listen to whispers", "inviteWhisper")
@@ -277,12 +380,12 @@ local function groupPage(p)
     onRefresh(preview)
     p:SetScript("OnUpdate", preview) -- the checkboxes above change it too
 
-    heading(-206, "Invite a list")
+    heading_(-206, "Invite a list")
     picker(p, 0, -222, "Guild invite for", "inviteRank", ns.GuildRanks)
     ns.TextButton(p, "Invite guild now", 200, function() ns.InviteGuild() end):SetPoint("TOPLEFT", 225, -236)
     ns.TextButton(p, "Raid-Helper or names, separated by commas", 425, function() ns.ShowImport() end):SetPoint("TOPLEFT", 0, -262)
 
-    heading(-296, "Give assist automatically")
+    heading_(-296, "Give assist automatically")
     toggle(p, 0, -326, "By guild rank", "autoAssist")
     picker(p, 225, -312, "Assist for", "assistRank", ns.GuildRanks)
     list(-356, "Always these players, separated by commas (guild or not)", "assistNames")
@@ -296,47 +399,31 @@ local function groupPage(p)
 end
 
 local function raidPage(p)
-    local function heading(y, text)
-        local fs = ns.Text(p, 12)
-        fs:SetPoint("TOPLEFT", 0, y)
-        fs:SetTextColor(0.31, 0.76, 0.97)
-        fs:SetText(text)
-    end
-    local function open(x, y, label, fn) ns.TextButton(p, label, 200, fn):SetPoint("TOPLEFT", x, y) end
-    heading(0, "Windows")
-    open(0, -20, "Assignments", function() ns.ShowAssign() end)
-    open(225, -20, "Raid marks", function() ns.ShowMarks() end)
-    open(0, -46, "Loot history", function() ns.ShowLoot() end)
-    open(225, -46, "Who pulled last", function() ns.SayPull() end)
+    local TO = function() return { { "off", "Off" }, { "self", "Only to me" }, { "group", "To the group" } } end
+    heading(p, 0, "Chat messages")
+    picker(p, 0, -20, "Tracked spells used", "announceCasts", TO)
+    picker(p, 225, -20, "Crowd control broken", "ccBreaks", TO)
+    picker(p, 0, -62, "Who pulled the boss", "pullAnnounce", TO)
 
-    heading(-84, "Marks")
-    toggle(p, 0, -104, "Keep the fixed marks on players", "markKeep")
-    toggle(p, 225, -104, "Mark mobs I point at", "markHover")
-    toggle(p, 225, -126, "Mark packs automatically", "markPacks")
-    toggle(p, 225, -148, "Point with key to pick a pack", "markSweep")
-    toggle(p, 0, -126, "Show marks bar", "markBar")
-    picker(p, 0, -150, "While holding", "markKey", function() return { { "ALT", "Alt" }, { "CTRL", "Ctrl" }, { "SHIFT", "Shift" } } end)
-    field(p, 0, -190, "Kill order, separated by commas (skull, cross, moon)", function() return ns.set.markOrder end, function(v)
-        ns.set.markOrder = table.concat(ns.SplitList(v:lower()), ", ")
-        ns.RefreshOptions()
-    end, 425)
+    heading(p, -112, "Raid check")
+    toggle(p, 0, -132, "Open on a ready check", "readyCheck")
+    toggle(p, 225, -132, "Include weapon oils", "trackOils")
 
-    heading(-240, "Pulls and loot")
-    picker(p, 0, -258, "Who pulled the boss", "pullAnnounce", function()
-        return { { "off", "Off" }, { "self", "Only to me" }, { "group", "To the group" } }
-    end)
-    toggle(p, 225, -260, "Save epic loot in raids", "lootLog")
-    toggle(p, 225, -282, "Best for whom, on item tooltips", "lootTooltip")
+    heading(p, -166, "Loot and combat log")
+    toggle(p, 0, -186, "Save epic loot in raids", "lootLog")
+    toggle(p, 225, -186, "Best for whom, on item tooltips", "lootTooltip")
+    toggle(p, 0, -208, "Start the combat log in instances", "autoCombatLog")
 
-    heading(-322, "Rebuild the raid")
-    open(0, -342, "Disband", function() ns.Disband() end)
-    open(225, -342, "Reinvite", function() ns.Reinvite() end)
-    local info = ns.Text(p, 11)
-    info:SetPoint("TOPLEFT", 0, -372)
-    info:SetWidth(430)
-    info:SetWordWrap(true)
-    info:SetTextColor(0.6, 0.66, 0.72)
-    info:SetText("Disband saves the raid, asks once more and removes everyone. Reinvite brings the same players back into their groups.")
+    heading(p, -242, "Marks")
+    picker(p, 0, -262, "Key for pointing at mobs", "markKey", function() return { { "ALT", "Alt" }, { "CTRL", "Ctrl" }, { "SHIFT", "Shift" } } end)
+    local more = hint(p, -270, "Players, kill order, packs and automatic marking are set on the Marks page.")
+    more:SetPoint("TOPLEFT", 225, -264)
+    more:SetWidth(205)
+
+    heading(p, -312, "Rebuild the raid")
+    ns.TextButton(p, "Disband", 200, function() ns.Disband() end):SetPoint("TOPLEFT", 0, -332)
+    ns.TextButton(p, "Reinvite", 200, function() ns.Reinvite() end):SetPoint("TOPLEFT", 225, -332)
+    hint(p, -362, "Disband saves the raid, asks once more and removes everyone. Reinvite brings the same players back into their groups.")
 end
 
 local STYLES = { { "text", "Full text" }, { "short", "Single letter" }, { "icon", "Icons" } }
@@ -348,6 +435,8 @@ local function menuPage(p)
         fs:SetText(text)
     end
     picker(p, 0, 0, "Menu in the window", "menuStyle", function() return STYLES end)
+    toggle(p, 225, -14, "Minimap button", "minimap")
+    ns.TextButton(p, "All bars: on, off and where", 200, function() ns.ToggleBars() end):SetPoint("TOPLEFT", 225, -42)
 
     label(0, -48, "Quick bar", true)
     toggle(p, 0, -66, "Show quick bar", "barShown")
@@ -394,32 +483,73 @@ local function menuPage(p)
         down:SetPoint("TOPLEFT", 356, y)
         down:SetShown(i < #ns.PAGES)
     end
-    label(0, -438, "Empty a field to get the standard text back. Drag the bar to move it.")
+    label(0, -462, "Empty a field to get the standard text back. Drag the bar to move it.")
 end
 
 ---------------------------------------------------------------- window
 
-local function selectTab(index)
-    for i, page in ipairs(pages) do
-        page:SetShown(i == index)
-        tabs[i].text:SetTextColor(i == index and 0.31 or 0.8, i == index and 0.76 or 0.8, i == index and 0.97 or 0.8)
+-- Cooldowns, Mana and Buffs each have the same kind of pages: what is listed, how it looks, how it behaves.
+local TABS = {
+    { key = "cooldowns", label = "Cooldowns", width = 70, { "Spells", spellsPage }, { "Look", looksPage("") }, { "Behaviour", cooldownBehaviour } },
+    { key = "mana", label = "Mana", width = 46, { "Players", manaPlayers }, { "Look", looksPage("mana") }, { "Behaviour", manaBehaviour } },
+    { key = "buffs", label = "Buffs", width = 46, { "Buffs shown", buffChoice }, { "Look", looksPage("buff") }, { "Behaviour", buffBehaviour } },
+    { key = "invites", label = "Invites", width = 50, { "Invites", groupPage } },
+    { key = "raid", label = "Raid", width = 42, { "Raid", raidPage } },
+    { key = "menu", label = "Menu & bars", width = 78, { "Menu", menuPage } },
+}
+local current = 1
+
+local function selectTab(index, sub)
+    current = index
+    local function light(b, on) b.text:SetTextColor(on and 0.31 or 0.8, on and 0.76 or 0.8, on and 0.97 or 0.8) end
+    for i, tab in ipairs(TABS) do
+        light(tabs[i], i == index)
+        if i == index then tab.sub = sub or tab.sub or 1 end
+        for j, page in ipairs(pages[i]) do
+            page:SetShown(i == index and j == tab.sub)
+            if page.button then
+                page.button:SetShown(i == index)
+                light(page.button, j == tab.sub)
+            end
+        end
     end
 end
 
 local function create()
-    win = ns.Window("CrusaderRaidToolsOptions", "Options", 480, 530)
-    for i, def in ipairs({ { "Spells", spellsPage }, { "Look", looksPage }, { "Behaviour", behaviourPage }, { "Group", groupPage }, { "Raid", raidPage }, { "Menu", menuPage } }) do
-        local page = CreateFrame("Frame", nil, win)
-        page:SetPoint("TOPLEFT", 20, -66)
-        page:SetPoint("BOTTOMRIGHT", -20, 10)
-        pages[i] = page
-        tabs[i] = ns.TextButton(win, def[1], 56, function() selectTab(i) end)
-        tabs[i]:SetPoint("TOPLEFT", 20 + (i - 1) * 60, -34)
-        def[2](page)
+    win = ns.Window("CrusaderRaidToolsOptions", "Options", 480, 576)
+    local x = 20
+    for i, tab in ipairs(TABS) do
+        tabs[i] = ns.TextButton(win, tab.label, tab.width, function() selectTab(i) end)
+        tabs[i]:SetPoint("TOPLEFT", x, -34)
+        x = x + tab.width + 4
+        pages[i] = {}
+        for j, def in ipairs(tab) do
+            local page = CreateFrame("Frame", nil, win)
+            page:SetPoint("TOPLEFT", 20, #tab > 1 and -92 or -68)
+            page:SetPoint("BOTTOMRIGHT", -20, 10)
+            pages[i][j] = page
+            if #tab > 1 then
+                page.button = ns.TextButton(win, def[1], 80, function() selectTab(i, j) end)
+                page.button:SetPoint("TOPLEFT", 20 + (j - 1) * 84, -60)
+                page.button:SetHeight(18)
+            end
+            def[2](page)
+        end
     end
-    local test = ns.TextButton(win, "Test mode", 80, function() SlashCmdList["CRUSADERRAIDTOOLS"]("test") end)
+    local test = ns.TextButton(win, "Test mode", 62, function() SlashCmdList["CRUSADERRAIDTOOLS"]("test") end)
     test:SetPoint("TOPRIGHT", -20, -34)
     selectTab(1)
+end
+
+-- Opens the options on one tab; a second time closes them.
+function ns.OpenOptions(key)
+    if not win then create() end
+    local at = 1
+    for i, tab in ipairs(TABS) do if tab.key == key then at = i end end
+    if win:IsShown() and current == at then win:Hide() return end
+    selectTab(at)
+    ns.RefreshOptions()
+    win:Show()
 end
 
 function ns.RefreshOptions()
