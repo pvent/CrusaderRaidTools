@@ -1,25 +1,15 @@
--- Raid marks: fixed ones on players, kill-order marks on mouseover, and known packs nearby.
+-- Raid marks: the fixed ones on players, and the marks page. Marks on mobs are given in AutoMark.lua.
 local _, ns = ...
 
-local NAMES = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
+local M = ns.marks
+local NAMES, parseMarks, reserved, mayMark = M.NAMES, M.Parse, M.Reserved, M.MayMark
+local packList, raidHere, packRule, validMob, raidByKey = M.List, M.RaidHere, M.Rule, M.ValidMob, M.raidByKey
 local ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 local KEYS = { ALT = "Alt", CTRL = "Ctrl", SHIFT = "Shift" }
 local RETRY = 5         -- seconds between two tries on the same player
 local QUICK = 20        -- a mark lost again within this time counts as a reversal
 local MAX_TRIES = 3     -- then somebody else wants it differently, so stop
-local PACK_ROWS = 12    -- in two columns
-local UNSEEN = 10       -- seconds until a pack we walked past gives its marks back
-
-local byWord = {}
-for i, name in ipairs(NAMES) do byWord[name:lower()] = i end
-
-local raidByKey, raidByMap = {}, {}
-for _, t in ipairs(ns.PACK_TIERS) do
-    for _, r in ipairs(t.raids) do
-        r.tier, raidByKey[r.key] = t, r
-        for _, m in ipairs(r.maps) do raidByMap[m] = r end
-    end
-end
+local PACK_ROWS = 14
 
 local win
 local page = "PLAYERS"  -- or the key of a raid
@@ -27,56 +17,13 @@ local packOffset = 0
 local lastRaid = {}     -- [tier label] = raid shown last
 local tries = {}        -- [player guid] = { t, n }
 local paused            -- why the fixed marks are not being kept
-local used = {}         -- [icon] = { guid, t, + seen for mobs of a known pack } of the mob that has it
-local fighting = false
 
 local function resume()
     wipe(tries)
     paused = nil
 end
 
--- In a party everyone may mark.
-local function mayMark()
-    if not IsInGroup() and not IsInRaid() then return false, "You are not in a group." end
-    if IsInRaid() and not UnitIsGroupLeader("player") and not UnitIsGroupAssistant("player") then
-        return false, "You need raid leader or assistant to set marks."
-    end
-    return true
-end
-
-local function parseMarks(text)
-    local order, unknown, seen = {}, {}, {}
-    for _, word in ipairs(ns.SplitList(text or "")) do
-        local icon = byWord[word:lower()]
-        if not icon then
-            unknown[#unknown + 1] = word
-        elseif not seen[icon] then
-            order[#order + 1], seen[icon] = icon, true
-        end
-    end
-    return order, unknown
-end
-
 local function killOrder() return parseMarks(ns.set.markOrder) end
-
-local function reserved(icon)
-    return ns.set.markKeep and ns.db.marks[icon] ~= nil
-end
-
--- { { mob, marks }, ... }: the user's list, or a copy of the suggested one.
-local function packList(raid)
-    if type(ns.db.packs[raid.key]) ~= "table" then
-        local list = {}
-        for i, r in ipairs(raid.mobs) do list[i] = { mob = r[1], marks = r[2] } end
-        ns.db.packs[raid.key] = list
-    end
-    return ns.db.packs[raid.key]
-end
-
-local function raidHere()
-    local inside, kind = IsInInstance()
-    return inside and kind == "raid" and raidByMap[select(8, GetInstanceInfo())] or nil
-end
 
 ---------------------------------------------------------------- fixed marks on players
 
@@ -100,7 +47,7 @@ end
 
 local function keepMarks()
     if not ns.set.markKeep or not IsInGroup() then resume() return end
-    if paused or not mayMark() then return end
+    if paused or not mayMark() or not M.AmPrimary() then return end
     local now = GetTime()
     for icon, m in pairs(fixedMarks()) do
         local try = tries[m.guid]
@@ -144,7 +91,7 @@ end
 local function clearMarks()
     local ok, why = mayMark()
     if not ok then ns.Say(why) return end
-    wipe(used)
+    M.Cleared()
     if ns.set.markKeep and next(ns.db.marks) then
         paused = "Paused after clearing. 'Mark now' starts again."
         ns.Say("Marks cleared. Fixed marks are paused until you change them or press 'Mark now'.")
@@ -159,170 +106,13 @@ local function clearMarks()
     C_Timer.After(2, drop)
 end
 
----------------------------------------------------------------- marks on mobs (mouseover & T4/T5 packs)
+M.ClearAll = clearMarks
 
-local lastSaid = {}
-local function sayOnce(text) -- not on every mob
-    if GetTime() - (lastSaid[text] or -100) < 30 then return end
-    lastSaid[text] = GetTime()
-    ns.Say(text)
-end
-
-local function keyDown()
-    local key = ns.set.markKey
-    if key == "CTRL" then return IsControlKeyDown() elseif key == "SHIFT" then return IsShiftKeyDown() end
-    return IsAltKeyDown()
-end
-
-local function release(guid)
-    for icon, u in pairs(used) do
-        if u.guid == guid then used[icon] = nil end
-    end
-end
-
--- Marks in view right now, [icon] = true: on nameplates, the mouse, the target, group members and their targets.
--- Marks set by others are recorded too.
-local function lookAround()
-    local now, screen = GetTime(), {}
-    local function see(unit)
-        local icon = UnitExists(unit) and not UnitIsDead(unit) and GetRaidTargetIndex(unit)
-        if not icon then return end
-        local guid = UnitGUID(unit)
-        if not used[icon] or used[icon].guid ~= guid then used[icon] = { guid = guid, t = now } end
-        used[icon].seen = now
-        screen[icon] = true
-    end
-    for i = 1, 40 do see("nameplate" .. i) end
-    see("mouseover")
-    see("target")
-    for _, m in ipairs(ns.roster) do
-        see(m.unit)
-        see(m.unit == "player" and "target" or m.unit .. "target")
-    end
-    return screen
-end
-
--- A mark is taken when it is on a unit in view, or was seen there in the last UNSEEN seconds
--- (also during a fight, where nothing is released). Marks in view are never moved.
-local function nextFree(order, screen)
-    local now = GetTime()
-    for _, icon in ipairs(order) do
-        local u = used[icon]
-        local held = u and (fighting or now - (u.seen or u.t) < UNSEEN)
-        if not screen[icon] and not held and not reserved(icon) then return icon end
-    end
-end
-
-local function validMob(unit)
-    return UnitExists(unit) and not UnitIsDead(unit) and not UnitIsPlayer(unit) and not UnitPlayerControlled(unit)
-        and UnitCanAttack("player", unit) and UnitIsEnemy("player", unit)
-end
-
-local function markMouseover()
-    if not ns.set.markHover or not keyDown() or not IsInGroup() then return end
-    local unit = "mouseover"
-    if not validMob(unit) then return end
-    local guid, now, has = UnitGUID(unit), GetTime(), GetRaidTargetIndex(unit)
-    if has then
-        release(guid)
-        used[has] = { guid = guid, t = now }
-        return
-    end
-    for _, u in pairs(used) do
-        if u.guid == guid and now - u.t < 2 then return end -- just marked, the server has not answered yet
-    end
-    local ok, why = mayMark()
-    if not ok then sayOnce(why) return end
-    release(guid)
-    local screen = lookAround()
-    local icon = nextFree(killOrder(), screen)
-    if not icon then sayOnce("No free mark left in your kill order.") return end
-    used[icon] = { guid = guid, t = now }
-    SetRaidTarget(unit, icon)
-end
-
-local function packRule(name, raid)
-    name = (name or ""):gsub("%-$", ""):lower()
-    for _, r in ipairs(packList(raid)) do
-        if r.mob ~= "" and r.mob:lower() == name then return r end
-    end
-end
-
--- True when it gave the unit a mark. now_: asked for with the button.
-local function markPackUnit(unit, now_)
-    local raid = (now_ or ns.set.markPacks) and raidHere()
-    if not raid or not validMob(unit) then return false end
-    local guid, now, has = UnitGUID(unit), GetTime(), GetRaidTargetIndex(unit)
-    for icon, u in pairs(used) do
-        if u.guid == guid then
-            if u.seen then u.seen = now end
-            if not has and now - u.t < 3 then return false end -- the server has not answered yet
-        end
-    end
-    if has then
-        if not used[has] or used[has].guid ~= guid then
-            release(guid)
-            used[has] = { guid = guid, t = now, seen = now }
-        end
-        return false
-    end
-    local rule = packRule(UnitName(unit), raid)
-    if not rule or not mayMark() then return false end
-    local icon = nextFree((parseMarks(rule.marks)), lookAround())
-    if not icon then return false end
-    release(guid)
-    used[icon] = { guid = guid, t = now, seen = now }
-    SetRaidTarget(unit, icon)
-    return true
-end
-
-local function scanPacks(now_)
-    local n = 0
-    local function try(unit) if UnitExists(unit) and markPackUnit(unit, now_) then n = n + 1 end end
-    for i = 1, 40 do try("nameplate" .. i) end
-    try("mouseover")
-    for _, m in ipairs(ns.roster) do try(m.unit == "player" and "target" or m.unit .. "target") end
-    if fighting then return n end
-    for icon, u in pairs(used) do
-        if u.seen and GetTime() - u.seen > UNSEEN then used[icon] = nil end
-    end
-    return n
-end
-
-local function markNearby()
-    local ok, why = mayMark()
-    if not ok then ns.Say(why) return end
-    local raid = raidHere()
-    if not raid then ns.Say("Packs are only marked inside a raid.") return end
-    local n = scanPacks(true)
-    ns.Say(n > 0 and "Marked " .. n .. " mobs nearby." or "No mob from the " .. raid.label .. " list to mark nearby. Enemy nameplates (V) have to be on.")
-end
-
-ns.On("UPDATE_MOUSEOVER_UNIT", function()
-    markMouseover()
-    markPackUnit("mouseover")
-end)
-ns.On("PLAYER_TARGET_CHANGED", function() markPackUnit("target") end)
-ns.On("NAME_PLATE_UNIT_ADDED", function(unit) markPackUnit(unit) end)
-ns.On("MODIFIER_STATE_CHANGED", function(_, down) if down == 1 then markMouseover() end end)
 ns.On("PLAYER_ENTERING_WORLD", function()
     ns.db.marks.packs = nil -- from a test version
     local raid = raidHere()
     if raid then page, packOffset = raid.key, 0 end
 end)
-ns.OnCombatLog(function(event, _, _, _, dstGuid)
-    if event == "UNIT_DIED" then release(dstGuid) end
-end)
-
--- The whole group has to be out of combat; you alone can leave it by dying.
-local function watchFight()
-    local now = false
-    for _, m in ipairs(ns.roster) do
-        if UnitAffectingCombat(m.unit) then now = true break end
-    end
-    if fighting and not now then wipe(used) end
-    fighting = now
-end
 
 ---------------------------------------------------------------- chat
 
@@ -351,6 +141,30 @@ end
 ---------------------------------------------------------------- window
 
 local fields, toggles, packRows = {}, {}, {}
+local GROUP = {
+    kill = { title = "Kill first", button = "Kill", r = 0.95, g = 0.4, b = 0.4 },
+    cc = { title = "Must CC", button = "CC", r = 0.4, g = 0.75, b = 1 },
+    other = { title = "Others: only when a mark is left", button = "Other", r = 0.65, g = 0.65, b = 0.65 },
+}
+
+-- The list as shown: a heading per group, and its mobs below it.
+local function packLines(raid)
+    local lines, list = {}, packList(raid)
+    for _, group in ipairs(M.GROUPS) do
+        local n = 0
+        lines[#lines + 1] = { group = group }
+        local head = lines[#lines]
+        for _, r in ipairs(list) do
+            if (GROUP[r.group] and r.group or "other") == group then
+                n = n + 1
+                lines[#lines + 1] = { group = group, rule = r }
+            end
+        end
+        head.count = n
+        if n == 0 then lines[#lines] = nil end
+    end
+    return lines, #list
+end
 
 local function refresh()
     if not win or not win:IsShown() then return end
@@ -362,7 +176,13 @@ local function refresh()
     win.packsPage:SetShown(raid ~= nil)
 
     for _, t in ipairs(toggles) do t.tick:SetShown(ns.set[t.key]) end
-    toggles[2].text:SetText("Mark mobs I point at while holding " .. (KEYS[ns.set.markKey] or "Alt"))
+    local key = KEYS[ns.set.markKey] or "Alt"
+    toggles[2].text:SetText("Mark mobs I point at while holding " .. key)
+    toggles[4].text:SetText("Hold " .. key .. " and point to pick another pack")
+    local status, active = M.Status()
+    win.role:SetText(status)
+    win.role:SetTextColor(active and 0.4 or 0.75, active and 0.85 or 0.75, active and 0.45 or 0.75)
+    win.roleButton.text:SetText(active and "Slave mode" or "Take over")
 
     if not raid then
         for _, e in ipairs(fields) do
@@ -390,27 +210,47 @@ local function refresh()
             b:SetShown(r ~= nil)
             if r then b.text:SetText(r.label) light(b, r == raid) end
         end
-        local list = packList(raid)
+        local lines, count = packLines(raid)
         local unknown = {}
-        packOffset = math.max(0, math.min(packOffset, math.ceil(#list / 2) * 2 - PACK_ROWS * 2))
-        for _, r in ipairs(list) do for _, word in ipairs(select(2, parseMarks(r.marks))) do unknown[#unknown + 1] = word end end
+        local last = math.max(0, #lines - PACK_ROWS)
+        packOffset = math.max(0, math.min(packOffset, last))
+        for _, r in ipairs(packList(raid)) do for _, word in ipairs(select(2, parseMarks(r.marks))) do unknown[#unknown + 1] = word end end
         for i, row in ipairs(packRows) do
-            local r = list[i + packOffset]
+            local line = lines[i + packOffset]
+            local r = line and line.rule
+            row:SetShown(line ~= nil)
             row.rule = r
-            row:SetShown(r ~= nil)
+            for _, part in ipairs(row.parts) do part:SetShown(r ~= nil) end
+            row.head:SetShown(line ~= nil and not r)
+            if line then
+                local g = GROUP[line.group]
+                row.stripe:SetVertexColor(g.r, g.g, g.b, 1)
+                row.back:SetVertexColor(g.r, g.g, g.b, r and (line.group == "other" and 0.03 or 0.1) or 0.22)
+                row.head:SetText(g.title .. " (" .. (line.count or 0) .. ")")
+                row.head:SetTextColor(g.r, g.g, g.b)
+                row.group.text:SetText(g.button)
+                row.group.text:SetTextColor(g.r, g.g, g.b)
+            end
             if r then
                 if not row.mob:HasFocus() then row.mob:SetText(r.mob) end
                 if not row.marks:HasFocus() then row.marks:SetText(r.marks) end
                 local icons = {}
-                for n, icon in ipairs((parseMarks(r.marks))) do if n <= 5 then icons[n] = "|T" .. ICON .. icon .. ":12|t" end end
+                for n, icon in ipairs((parseMarks(r.marks))) do if n <= 5 then icons[n] = "|T" .. ICON .. icon .. ":14|t" end end
                 row.icons:SetText(table.concat(icons))
+                row.can:SetText(raid.can[r.mob:lower()] or "")
             end
         end
+        win.scroll:SetShown(last > 0)
+        win.filling = true -- a shorter list moves the handle by itself, which is not the user scrolling
+        win.scroll:SetMinMaxValues(0, math.max(1, last))
+        win.scroll:SetValue(packOffset)
+        win.filling = false
         win.packInfo:SetText(#unknown > 0 and "|cfff26666Not understood: " .. table.concat(unknown, ", ") .. "|r"
-            or #list > #packRows and string.format("%d-%d of %d, scroll for more.", packOffset + 1, math.min(#list, packOffset + #packRows), #list)
-            or "Needs enemy nameplates on (V).")
+            or last > 0 and count .. " mobs, scroll for more. Needs enemy nameplates (V)."
+            or count .. " mobs. Needs enemy nameplates (V).")
     end
 end
+ns.RefreshMarks = refresh
 
 -- Saves the field being typed in before the rows change.
 local function leaveRows()
@@ -441,10 +281,10 @@ local function field(parent, x, y, width, get, set)
     fields[#fields + 1] = e
 end
 
-local function toggle(parent, y, label, key)
+local function toggle(parent, y, label, key, x)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(400, 20)
-    b:SetPoint("TOPLEFT", 10, y)
+    b:SetSize(330, 20)
+    b:SetPoint("TOPLEFT", x or 10, y)
     local box = ns.Fill(b, "ARTWORK", 0.16, 0.18, 0.22, 1)
     box:SetSize(14, 14)
     box:SetPoint("LEFT")
@@ -458,8 +298,7 @@ local function toggle(parent, y, label, key)
     b:SetScript("OnClick", function()
         ns.set[key] = not ns.set[key]
         if key == "markKeep" then resume() end
-        ns.RefreshOptions()
-        refresh()
+        M.Changed()
     end)
     toggles[#toggles + 1] = b
 end
@@ -488,24 +327,48 @@ local function resetPacks()
         return
     end
     leaveRows()
-    resetRaid, ns.db.packs[raid.key] = nil, nil
+    resetRaid = nil
+    M.Suggest(raid)
     refresh()
 end
 
 local function addMob()
     leaveRows()
-    local list = packList(raidByKey[page])
-    local target = validMob("target") and UnitName("target"):gsub("%-$", "") or nil
-    if target and raidByKey[page] and packRule(target, raidByKey[page]) then ns.Say(target .. " is in the list already.") return end
-    table.insert(list, 1, { mob = target or "", marks = "skull" }) -- on top, where it is seen
+    local raid = raidByKey[page]
+    local target = validMob("target") and M.CleanName(UnitName("target")) or nil
+    if target and packRule(target, raid) then ns.Say(target .. " is in the list already.") return end
+    table.insert(packList(raid), 1, { mob = target or "", group = "kill", marks = "skull, cross" }) -- on top, where it is seen
+    M.Edited(raid)
     packOffset = 0
     refresh()
 end
 
+-- One place up among the mobs of its group: the first ones get their marks first.
+local function moveUp(rule)
+    local list, before = packList(raidByKey[page]), nil
+    for at, r in ipairs(list) do
+        if r == rule then
+            if before then list[at], list[before] = list[before], r end
+            break
+        end
+        if r.group == rule.group then before = at end
+    end
+    M.Edited(raidByKey[page])
+end
+
+local NEXT = { kill = "cc", cc = "other", other = "kill" }
 local function newPackRow(p, i)
     local row = CreateFrame("Frame", nil, p)
-    row:SetSize(352, 22)
-    row:SetPoint("TOPLEFT", 10 + (i - 1) % 2 * 364, -76 - math.floor((i - 1) / 2) * 23)
+    row:SetSize(696, 21)
+    row:SetPoint("TOPLEFT", 10, -74 - (i - 1) * 22)
+    row.back = ns.Fill(row, "BACKGROUND", 1, 1, 1, 0.1)
+    row.back:SetAllPoints()
+    row.stripe = ns.Fill(row, "ARTWORK", 1, 1, 1, 1)
+    row.stripe:SetPoint("TOPLEFT")
+    row.stripe:SetPoint("BOTTOMLEFT")
+    row.stripe:SetWidth(3)
+    row.head = ns.Text(row, 12)
+    row.head:SetPoint("LEFT", 10, 0)
     local function box(x, width, key)
         local e = ns.EditBox(row, width)
         e:SetPoint("LEFT", x, 0)
@@ -514,27 +377,49 @@ local function newPackRow(p, i)
         e:SetScript("OnEditFocusLost", function()
             if not row.rule then return end
             local text = e:GetText():match("^%s*(.-)%s*$")
-            row.rule[key] = key == "marks" and table.concat(ns.SplitList(text:lower()), ", ") or text
+            if key == "marks" then text = table.concat(ns.SplitList(text:lower()), ", ") end
+            if row.rule[key] ~= text then
+                row.rule[key] = text
+                M.Edited(raidByKey[page])
+            end
             refresh()
         end)
         return e
     end
-    row.mob = box(0, 156, "mob")
-    row.marks = box(160, 106, "marks")
+    local function rowButton(x, label, width, fn)
+        local b = ns.TextButton(row, label, width, function()
+            leaveRows()
+            if row.rule then fn(row.rule) end
+            refresh()
+        end)
+        b:SetPoint("LEFT", x, 0)
+        return b
+    end
+    row.group = rowButton(8, "", 46, function(r)
+        r.group = NEXT[r.group] or "kill"
+        M.Edited(raidByKey[page])
+    end)
+    row.mob = box(58, 190, "mob")
+    row.marks = box(252, 180, "marks")
     row.icons = ns.Text(row, 11)
-    row.icons:SetPoint("LEFT", 270, 0)
-    row.icons:SetWidth(60)
-    ns.TextButton(row, "x", 18, function()
-        leaveRows()
+    row.icons:SetPoint("LEFT", 438, 0)
+    row.icons:SetWidth(76)
+    row.can = ns.Text(row, 11)
+    row.can:SetPoint("LEFT", 518, 0)
+    row.can:SetWidth(112)
+    row.can:SetTextColor(0.6, 0.7, 0.8)
+    local up = rowButton(634, "Up", 28, moveUp)
+    local remove = rowButton(666, "x", 20, function(rule)
         local list = packList(raidByKey[page])
-        for at, r in ipairs(list) do if r == row.rule then table.remove(list, at) break end end
-        refresh()
-    end):SetPoint("RIGHT", 0, 0)
+        for at, r in ipairs(list) do if r == rule then table.remove(list, at) break end end
+        M.Edited(raidByKey[page])
+    end)
+    row.parts = { row.group, row.mob, row.marks, row.icons, row.can, up, remove }
     packRows[i] = row
 end
 
 local function create()
-    win = ns.Window("CrusaderRaidToolsMarks", "Raid marks", 736, 452)
+    win = ns.Window("CrusaderRaidToolsMarks", "Raid marks", 736, 484)
 
     win.playersTab = ns.TextButton(win, "Players & order", 110, function() open("PLAYERS") end)
     win.playersTab:SetPoint("TOPLEFT", 10, -34)
@@ -543,6 +428,12 @@ local function create()
         win.tierTabs[i] = ns.TextButton(win, t.label, 80, function() open((lastRaid[t.label] or t.raids[1]).key) end)
         win.tierTabs[i]:SetPoint("TOPLEFT", 126 + (i - 1) * 84, -34)
     end
+
+    win.role = ns.Text(win, 11, "RIGHT")
+    win.role:SetPoint("TOPRIGHT", -12, -38)
+    win.role:SetWidth(170)
+    win.roleButton = button(win, "", 100, function() if select(2, M.Status()) then M.StepDown() else M.TakeOver() end end)
+    win.roleButton:SetPoint("TOPRIGHT", -10, -60)
 
     -- Page 1: Players & Order
     local p1 = CreateFrame("Frame", nil, win)
@@ -592,23 +483,42 @@ local function create()
         win.raidTabs[i] = ns.TextButton(p2, "", 140, function() open(raidByKey[page].tier.raids[i].key) end)
         win.raidTabs[i]:SetPoint("TOPLEFT", 10 + (i - 1) * 144, -4)
     end
-    toggle(p2, -32, "Mark these mobs when they are nearby (needs leader or assistant)", "markPacks")
-    for col = 0, 1 do
-        for x, text in pairs({ [12] = "Mob", [172] = "Marks, separated by commas" }) do
-            local fs = ns.Text(p2, 10)
-            fs:SetPoint("TOPLEFT", x + col * 364, -60)
-            fs:SetTextColor(0.6, 0.7, 0.8)
-            fs:SetText(text)
-        end
+    toggle(p2, -32, "Mark packs automatically", "markPacks")
+    toggle(p2, -32, "", "markSweep", 340)
+    for x, text in pairs({ [18] = "Group", [70] = "Mob", [264] = "Marks, separated by commas", [528] = "CC that works", [646] = "First" }) do
+        local fs = ns.Text(p2, 10)
+        fs:SetPoint("TOPLEFT", x, -58)
+        fs:SetTextColor(0.6, 0.7, 0.8)
+        fs:SetText(text)
     end
-    for i = 1, PACK_ROWS * 2 do newPackRow(p2, i) end
+    for i = 1, PACK_ROWS do newPackRow(p2, i) end
+    local s = CreateFrame("Slider", nil, p2)
+    win.scroll = s
+    s:SetOrientation("VERTICAL")
+    s:SetSize(12, PACK_ROWS * 22)
+    s:SetPoint("TOPLEFT", 712, -74)
+    s:EnableMouse(true)
+    ns.Fill(s, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    s:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    s:GetThumbTexture():SetSize(12, 48)
+    s:GetThumbTexture():SetVertexColor(0.31, 0.76, 0.97, 1)
+    s:SetMinMaxValues(0, 1)
+    s:SetValueStep(1)
+    s:SetObeyStepOnDrag(true)
+    s:SetScript("OnValueChanged", function(_, value)
+        value = math.floor(value + 0.5)
+        if win.filling or value == packOffset then return end
+        leaveRows()
+        packOffset = value
+        refresh()
+    end)
     win.packInfo = ns.Text(p2, 11)
     win.packInfo:SetPoint("BOTTOMRIGHT", -12, 14)
     win.packInfo:SetWidth(370)
     win.packInfo:SetJustifyH("RIGHT")
     win.packInfo:SetTextColor(0.6, 0.66, 0.72)
     local last
-    for _, b in ipairs({ { "Add mob or target", 116, addMob }, { "Suggested list", 90, resetPacks }, { "Mark nearby now", 104, markNearby } }) do
+    for _, b in ipairs({ { "Add mob or target", 116, addMob }, { "Suggested list", 90, resetPacks }, { "Re-mark pack", 90, M.Remark }, { "Clear all", 70, clearMarks } }) do
         local button = ns.TextButton(p2, b[1], b[2], b[3])
         if last then button:SetPoint("LEFT", last, "RIGHT", 6, 0) else button:SetPoint("BOTTOMLEFT", 10, 10) end
         last = button
@@ -616,7 +526,7 @@ local function create()
     p2:EnableMouseWheel(true)
     p2:SetScript("OnMouseWheel", function(_, delta)
         leaveRows()
-        packOffset = packOffset - delta * 4
+        packOffset = packOffset - delta * 3
         refresh()
     end)
 end
@@ -628,14 +538,19 @@ function ns.ShowMarks()
 end
 
 ns.Every(function()
-    watchFight()
     keepMarks()
-    if ns.set.markPacks and IsInGroup() then scanPacks() end
     refresh()
 end)
 
 ns.Command("marks", function(arg)
-    if arg == "post" then post() elseif arg == "packs" then
+    if arg == "post" then post()
+    elseif arg == "remark" then M.Remark()
+    elseif arg == "clear" then clearMarks()
+    elseif arg == "take" then M.TakeOver()
+    elseif arg == "slave" then M.StepDown()
+    elseif arg == "bar" then
+        ns.TogglePanel("marks")
+    elseif arg == "packs" then
         page = (raidHere() or raidByKey[page] or raidByKey.KARA).key
         if win and win:IsShown() then refresh() else ns.ShowMarks() end
     else ns.ShowMarks() end

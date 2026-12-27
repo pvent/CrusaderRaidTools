@@ -13,6 +13,33 @@ local function mine(id)
     return name and GetSpellInfo(name) and name or nil
 end
 
+---------------------------------------------------------------- which buffs I want to see
+
+-- Buffs of my class: the usual ones first, then the optional ones.
+local function classBuffs()
+    local _, class = UnitClass("player")
+    local out = {}
+    for _, group in ipairs({ ns.RAID_BUFFS, ns.EXTRA_BUFFS }) do
+        for _, buff in ipairs(group) do
+            if buff.provider == class then out[#out + 1] = { buff = buff, extra = group == ns.EXTRA_BUFFS } end
+        end
+    end
+    return out
+end
+function ns.HasOwnBuffs() return #classBuffs() > 0 end
+
+local function canCast(buff)
+    if buff.key ~= "bless" then return mine(buff.ids[1]) ~= nil end
+    for _, ids in ipairs(ns.BLESSINGS) do if mine(ids[1]) then return true end end
+    return false
+end
+
+local function wanted(c)
+    local own = ns.db.buffOn[c.buff.key]
+    if own == nil then return not c.extra end
+    return own
+end
+
 ---------------------------------------------------------------- which blessing
 
 -- Your choice for the class first, then sensible ones; never one the player already has.
@@ -38,7 +65,6 @@ end
 
 -- { m, single, group, icon, left, near } for every buff of ours that is missing or about to run out.
 function ns.MyMissingBuffs()
-    local _, class = UnitClass("player")
     local out = {}
     local function add(r, ids, left)
         local single, group = mine(ids[1]), ids[2] and mine(ids[2])
@@ -46,11 +72,14 @@ function ns.MyMissingBuffs()
         out[#out + 1] = { m = r.m, single = single, group = group or single, left = left,
             icon = select(3, GetSpellInfo(ids[1])), near = IsSpellInRange(single, r.m.unit) == 1 }
     end
+    local buffs = {}
+    for _, c in ipairs(classBuffs()) do if wanted(c) then buffs[#buffs + 1] = c.buff end end
+    if #buffs == 0 then return out end
     for _, r in ipairs(ns.CheckReadiness()) do
         if not r.skip then
-            for _, buff in ipairs(ns.RAID_BUFFS) do
+            for _, buff in ipairs(buffs) do
                 local state = r[buff.key]
-                if buff.provider == class and state then
+                if state and (not buff.tanks or ns.IsTank(r.m)) then
                     if buff.key ~= "bless" then
                         local left = r.left[buff.key]
                         if state == "missing" or left and left < SOON then add(r, buff.ids, state ~= "missing" and left or nil) end
@@ -119,6 +148,57 @@ local function secureButton(name, height)
     return b
 end
 
+-- One icon per buff of my class; a click turns it on or off for this list.
+local TOP = 42 -- title and icons
+local icons = {}
+local function drawIcons()
+    local n = 0
+    for i, c in ipairs(classBuffs()) do
+        local b = icons[i]
+        if not b then
+            b = CreateFrame("Button", nil, list)
+            icons[i] = b
+            b:SetSize(20, 20)
+            b.edge = ns.Fill(b, "BACKGROUND", 0.31, 0.76, 0.97, 1)
+            b.edge:SetAllPoints()
+            b.icon = b:CreateTexture(nil, "ARTWORK")
+            b.icon:SetPoint("TOPLEFT", 1, -1)
+            b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+            b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+            b:SetScript("OnEnter", function()
+                local c = b.choice
+                GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(c.buff.label .. (wanted(c) and ": shown" or ": not shown"))
+                if c.extra then GameTooltip:AddLine("Optional" .. (c.buff.tanks and ", only for tanks" or ""), 0.8, 0.8, 0.8) end
+                GameTooltip:AddLine("Click: turn on or off", 0.4, 0.75, 0.95)
+                GameTooltip:Show()
+            end)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            b:SetScript("OnClick", function()
+                local c = b.choice
+                local on = not wanted(c)
+                ns.db.buffOn[c.buff.key] = on
+                if on and c.buff.against then ns.db.buffOn[c.buff.against] = false end
+                ns.KeepBuffsOpen()
+                b:GetScript("OnEnter")(b)
+            end)
+        end
+        b.choice = c
+        local usable = canCast(c.buff)
+        b:SetShown(usable)
+        if usable then
+            local on = wanted(c)
+            b:SetPoint("TOPLEFT", 2 + n * 23, -19)
+            b.icon:SetTexture(select(3, GetSpellInfo(c.buff.ids[1])))
+            b.icon:SetDesaturated(not on)
+            b.edge:SetShown(on)
+            b:SetAlpha(on and 1 or 0.5)
+            n = n + 1
+        end
+    end
+    for i = #classBuffs() + 1, #icons do icons[i]:Hide() end
+end
+
 local function create()
     list = CreateFrame("Frame", "CrusaderRaidToolsBuffs", UIParent)
     list:SetWidth(WIDTH + 4)
@@ -131,8 +211,7 @@ local function create()
     list.title = ns.Text(bar, 11)
     list.title:SetPoint("LEFT", 6, 0)
     local close = ns.TextButton(bar, "X", 16, function()
-        ns.set.buffList = false
-        ns.RefreshBuffs()
+        ns.TogglePanel("buffs")
         ns.Say("Buff list off. |cffffff00/crt buffs|r turns it on again.")
     end)
     close:SetHeight(14)
@@ -140,7 +219,7 @@ local function create()
     ns.MakeMovable(list, bar, "buffs")
     ns.RestorePosition(list, "buffs", "TOPLEFT", 200, -180)
     nextButton = secureButton("CrusaderRaidToolsBuffNext", 26)
-    nextButton:SetPoint("TOPLEFT", 2, -20)
+    nextButton:SetPoint("TOPLEFT", 2, -TOP)
     nextButton.bg:SetVertexColor(0.14, 0.3, 0.42, 0.95)
     list:Hide()
 end
@@ -156,18 +235,26 @@ local function draw(b, e, label)
     b:Show()
 end
 
+local keepUntil = 0
+function ns.KeepBuffsOpen()
+    keepUntil = GetTime() + 20
+    ns.RefreshBuffs()
+end
+
 function ns.RefreshBuffs()
     if InCombatLockdown() then return end
-    if not ns.set.buffList or not (IsInRaid() or IsInGroup()) then
+    if not ns.PanelOn("buffs") or not ns.HasOwnBuffs() then
         if list then list:Hide() end
         return
     end
     local need = ns.MyMissingBuffs()
-    if #need == 0 then
+    -- With nothing to do it hides, unless you opened it with a button or are changing the icons.
+    if #need == 0 and not ns.PanelOpened("buffs") and GetTime() > keepUntil then
         if list then list:Hide() end
         return
     end
     if not list then create() end
+    drawIcons()
     local first
     for _, e in ipairs(need) do
         if e.near then first = e break end
@@ -176,22 +263,23 @@ function ns.RefreshBuffs()
         draw(nextButton, first, "Next: ")
     else
         setCast(nextButton, nil)
-        nextButton.name:SetText("Nobody in range")
+        nextButton.name:SetText(#need == 0 and "Nobody needs a buff" or "Nobody in range")
         nextButton.name:SetTextColor(0.6, 0.6, 0.6)
         nextButton.note:SetText("")
         nextButton.icon:SetTexture(nil)
+        nextButton:SetAlpha(1)
     end
     local shown = math.min(#need, MAX_ROWS)
     for i = 1, shown do
         if not rows[i] then
             rows[i] = secureButton(nil, ROW)
-            rows[i]:SetPoint("TOPLEFT", 2, -48 - (i - 1) * (ROW + 1))
+            rows[i]:SetPoint("TOPLEFT", 2, -TOP - 28 - (i - 1) * (ROW + 1))
         end
         draw(rows[i], need[i], "")
     end
     for i = shown + 1, #rows do setCast(rows[i], nil) rows[i]:Hide() end
     list.title:SetText("|cff4fc3f7My buffs|r  " .. #need .. " missing")
-    list:SetHeight(50 + shown * (ROW + 1))
+    list:SetHeight(TOP + 30 + shown * (ROW + 1))
     list:Show()
     -- Positions saved by older versions let the header move. This needs the height set above.
     local pos = ns.db.pos.buffs

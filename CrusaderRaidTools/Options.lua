@@ -8,6 +8,9 @@ local function changed()
     ns.RefreshTracker()
     ns.RefreshBar()
     ns.RefreshHub()
+    ns.marks.RefreshBar()
+    ns.RefreshBuffs()
+    ns.RefreshBars()
     if ns.minimapButton then ns.minimapButton:SetShown(ns.set.minimap) end
 end
 
@@ -172,9 +175,7 @@ local function looksPage(p)
 end
 
 local function behaviourPage(p)
-    picker(p, 0, 0, "Show the tracker", "visibility", function()
-        return { { "always", "Always" }, { "group", "In a group" }, { "raid", "In a raid" } }
-    end)
+    picker(p, 0, 0, "Show the tracker", "visibility", function() return ns.WHERE end)
     picker(p, 225, 0, "Announce tracked casts", "announceCasts", function()
         return { { "off", "Off" }, { "self", "Only to me" }, { "group", "To the group" } }
     end)
@@ -197,6 +198,7 @@ local function behaviourPage(p)
     end)
     local breaks = ns.TextButton(p, "Show breaks", 100, function() ns.ShowBreaks() end)
     breaks:SetPoint("TOPLEFT", 225, -244)
+    ns.TextButton(p, "Bars and where they show", 200, function() ns.ToggleBars() end):SetPoint("TOPLEFT", 225, -196)
 
     local info = ns.Text(p, 11)
     info:SetPoint("TOPLEFT", 0, -286)
@@ -310,25 +312,27 @@ local function raidPage(p)
     heading(-84, "Marks")
     toggle(p, 0, -104, "Keep the fixed marks on players", "markKeep")
     toggle(p, 225, -104, "Mark mobs I point at", "markHover")
-    toggle(p, 225, -126, "Mark known packs nearby", "markPacks")
-    picker(p, 0, -134, "While holding", "markKey", function() return { { "ALT", "Alt" }, { "CTRL", "Ctrl" }, { "SHIFT", "Shift" } } end)
-    field(p, 0, -178, "Kill order, separated by commas (skull, cross, moon)", function() return ns.set.markOrder end, function(v)
+    toggle(p, 225, -126, "Mark packs automatically", "markPacks")
+    toggle(p, 225, -148, "Point with key to pick a pack", "markSweep")
+    toggle(p, 0, -126, "Show marks bar", "markBar")
+    picker(p, 0, -150, "While holding", "markKey", function() return { { "ALT", "Alt" }, { "CTRL", "Ctrl" }, { "SHIFT", "Shift" } } end)
+    field(p, 0, -190, "Kill order, separated by commas (skull, cross, moon)", function() return ns.set.markOrder end, function(v)
         ns.set.markOrder = table.concat(ns.SplitList(v:lower()), ", ")
         ns.RefreshOptions()
     end, 425)
 
-    heading(-230, "Pulls and loot")
-    picker(p, 0, -248, "Who pulled the boss", "pullAnnounce", function()
+    heading(-240, "Pulls and loot")
+    picker(p, 0, -258, "Who pulled the boss", "pullAnnounce", function()
         return { { "off", "Off" }, { "self", "Only to me" }, { "group", "To the group" } }
     end)
-    toggle(p, 225, -250, "Save epic loot in raids", "lootLog")
-    toggle(p, 225, -272, "Best for whom, on item tooltips", "lootTooltip")
+    toggle(p, 225, -260, "Save epic loot in raids", "lootLog")
+    toggle(p, 225, -282, "Best for whom, on item tooltips", "lootTooltip")
 
-    heading(-316, "Rebuild the raid")
-    open(0, -336, "Disband", function() ns.Disband() end)
-    open(225, -336, "Reinvite", function() ns.Reinvite() end)
+    heading(-322, "Rebuild the raid")
+    open(0, -342, "Disband", function() ns.Disband() end)
+    open(225, -342, "Reinvite", function() ns.Reinvite() end)
     local info = ns.Text(p, 11)
-    info:SetPoint("TOPLEFT", 0, -366)
+    info:SetPoint("TOPLEFT", 0, -372)
     info:SetWidth(430)
     info:SetWordWrap(true)
     info:SetTextColor(0.6, 0.66, 0.72)
@@ -390,7 +394,7 @@ local function menuPage(p)
         down:SetPoint("TOPLEFT", 356, y)
         down:SetShown(i < #ns.PAGES)
     end
-    label(0, -418, "Empty a field to get the standard text back. Drag the bar to move it.")
+    label(0, -438, "Empty a field to get the standard text back. Drag the bar to move it.")
 end
 
 ---------------------------------------------------------------- window

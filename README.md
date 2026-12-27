@@ -18,7 +18,9 @@ the log parser does not need it.
 - **My buffs list:** a small list of players who miss a buff you can cast, or have under 3 minutes left.
   Left-click casts the single buff, right-click the group version. The top button always casts the next one
   in range; for a key, make a macro with `/click CrusaderRaidToolsBuffNext`. Paladins change the blessing
-  for a class with the mouse wheel. It hides in combat, because the game does not allow click-casting changes then.
+  for a class with the mouse wheel. The icons at the top choose which of your buffs are listed, with optional ones that are
+  off at first: Shadow Protection, Thorns (tanks only), Amplify or Dampen Magic, Unending Breath, Water Breathing and
+  Water Walking. The **Buffs** button on the tracker opens the list at any time out of combat. It hides in combat, because the game does not allow click-casting changes then.
 - **Crowd control breaks:** who broke a Polymorph, Shackle, Trap, Sap and so on, and with what (`/crt cc`).
   The server does not log this, so it is the last hit before the control ended; simultaneous hits show both names.
 - **Prep audit:** how well everybody's gear, enchants and gems fit the raid you are doing (see below).
@@ -27,8 +29,11 @@ the log parser does not need it.
 - **One window** with a menu on the left: Audit, Check, Assign, Marks, Loot, Invites, Breaks and Options are pages of it.
   A small **quick bar** on the screen opens any page directly. Menu and bar can show full text, a letter or icons;
   text, letters, order and which buttons are on the bar are set in Options -> Menu.
-- **Raid marks:** fixed marks on players, the next mark of your kill order on mobs you point at, and known packs
-  nearby, with an editable list for every raid (see below). All off by default; they need leader or assistant.
+- **Bars:** the Bars button on the quick bar turns the tracker, My buffs, the marks bar and the quick bar on or off, and sets where
+  each one shows: always, in any group, in a raid group, inside raids, inside dungeons, both, in the open world or never.
+  Right-click it for all on or off.
+- **Raid marks:** fixed marks on players, the next mark of your kill order on mobs you point at, and automatic
+  marks on packs, with an editable list for every raid (see below). All off by default; they need leader or assistant.
 - **Who pulled:** the first contact with a boss, only to you, to the group or off. Also saved in the pull history.
 - **Loot history:** epic items and tier tokens looted in raids, and who gains most from an item (see below).
 - **Disband and reinvite:** removes everyone and brings the same raid back, with groups, assistants and master loot.
@@ -50,7 +55,7 @@ the log parser does not need it.
 | `/crt show`, `/crt lock`, `/crt test` | Show or hide, lock, test mode |
 | `/crt check`, `/crt check raid` | Raid check window, or post it to the group |
 | `/crt log`, `/crt history` | Recent tracked casts, saved boss pulls |
-| `/crt buffs` | My buffs list on or off |
+| `/crt buffs` | Open or close the My buffs list |
 | `/crt cc` | Crowd control breaks |
 | `/crt unknown` | Buffs that may be unlisted food, flasks or elixirs |
 | `/crt invite` | Invite online guild members of the chosen rank (asks once more) |
@@ -59,6 +64,8 @@ the log parser does not need it.
 | `/crt audit`, `/crt audit target`, `/crt audit list` | Prep audit window, inspect your target, list the result in your own chat |
 | `/crt assign`, `/crt assign post` | Boss assignments, or post the current boss |
 | `/crt marks`, `/crt marks packs`, `/crt marks post` | Raid marks, the packs of this raid, or post the kill order |
+| `/crt marks remark`, `clear`, `take`, `slave`, `bar` | Mark the pack again, clear all marks, become the primary marker, slave mode, marks bar on or off |
+| `/crt bars`, `/crt bars all` | Choose which bars show and where, or turn all of them on or off |
 | `/crt menu`, `/crt bar` | Open the window on the last page, show or hide the quick bar (`text`, `short`, `icon`, `lock`) |
 | `/crt pulled`, `/crt pulled raid` | Who pulled last, trash included, or post it |
 | `/crt loot` | Loot history and who gains most |
@@ -90,13 +97,29 @@ and the client tables on [wago.tools](https://wago.tools).
 
 ## Marking packs
 
-The Marks page has a tab per tier and a list per raid, from Karazhan to Sunwell. Each line is a mob and its marks: with
-`skull, cross` the first of these mobs gets skull and the second cross. The lists are suggestions, so change them to
-how your raid plays. **Add mob or target** adds the mob you have targeted.
+The Marks page has a tab per tier and a list per raid, from Karazhan to Sunwell. Turn on **Mark packs automatically**
+and enemy nameplates (V). It works inside the matching raid, for the leader or an assistant.
 
-Inside a raid, mobs from its list are marked as soon as their nameplate appears, so turn on enemy nameplates (V).
-Mobs that already have a mark are left alone. A pack you walk past gives its marks back after 10 seconds.
-The names are those of the English client.
+**Lists.** Every mob is in one of three groups: **Kill first**, **Must CC** and **Others**. Kill targets choose their marks
+first, then the mobs to control, and the rest only get what is left. Within a group the upper ones go first (**Up**).
+Click the group button to change it. With `skull, cross` the first of these mobs gets skull and the second cross.
+The suggested marks for control are moon for sheep, triangle for sap, square for trap, diamond for banish and circle for shackle.
+"CC that works" comes from creature types and immunities in the cMaNGOS TBC database, so your server can differ.
+The lists are suggestions and use the names of the English client.
+
+**Which pack.** The one you target, otherwise the one that seems closest. A pack you picked stays until you pick another
+one, it dies or it is out of view for 10 seconds. Moving the mouse over mobs does nothing, unless you hold the key (Alt):
+then exactly the mobs you touch become the pack. Addons only see rough ranges, so two packs at the same
+distance can be taken for one; sweep over the right one. In a fight only mobs in combat are marked, and no mark moves.
+
+**Marks set by hand** are never moved. If you remove an automatic mark, that mob is left alone until **Re-mark pack**.
+**Clear all** removes every mark, also those set by hand.
+
+**Several people with the addon.** Only one of them, the primary marker, marks automatically: the leader, or whoever pressed
+**Take over** last. **Slave mode** steps back until you take over again. Everyone needs version 2.8, older ones do not take part.
+
+**Marks bar:** a small bar in groups with Re-mark pack, Clear all, automatic on or off, and take over or slave mode.
+`/crt marks remark`, `clear`, `take` and `slave` do the same, for macros.
 
 ## Loot
 

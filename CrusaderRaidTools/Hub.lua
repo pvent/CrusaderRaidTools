@@ -13,9 +13,14 @@ ns.PAGES = {
     { key = "import", label = "Invites", short = "I", tip = "Invite from Raid-Helper or a list", win = "Import", icon = "Interface\\Icons\\INV_Letter_15", fn = function() ns.ShowImport() end },
     { key = "cc", label = "Breaks", short = "K", tip = "Crowd control breaks", win = "Breaks", icon = "Interface\\Icons\\Spell_Nature_Polymorph", fn = function() ns.ShowBreaks() end },
     { key = "options", label = "Options", short = "O", tip = "Options", win = "Options", icon = "Interface\\Icons\\Trade_Engineering", fn = function() ns.ToggleOptions() end },
+    -- Only on the quick bar: not a page of the window.
+    { key = "bars", label = "Bars", short = "B", tip = "Which bars and lists show, and where", more = "Right-click: all on or off", icon = "Interface\\Icons\\INV_Misc_Spyglass_03", barOnly = true, fn = function(b) ns.ToggleBars(b) end },
 }
 local byKey, byWin = {}, {}
-for _, p in ipairs(ns.PAGES) do byKey[p.key], byWin["CrusaderRaidTools" .. p.win] = p, p end
+for _, p in ipairs(ns.PAGES) do
+    byKey[p.key] = p
+    if p.win then byWin["CrusaderRaidTools" .. p.win] = p end
+end
 
 -- Pages in the order the user chose; new ones go to the end.
 function ns.PageOrder()
@@ -71,6 +76,7 @@ function ns.PageButton(parent)
         b.bg:SetVertexColor(0.24, 0.42, 0.55, 1)
         GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
         GameTooltip:AddLine(b.page.tip, 1, 1, 1)
+        if b.page.more then GameTooltip:AddLine(b.page.more, 0.4, 0.75, 0.95) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function()
@@ -90,7 +96,9 @@ local function navWidth() return ns.set.menuStyle == "text" and 84 or 36 end
 function ns.RefreshHub()
     if not hub or not current then return end
     local w = navWidth()
-    for i, p in ipairs(ns.PageOrder()) do
+    local pages = {}
+    for _, p in ipairs(ns.PageOrder()) do if not p.barOnly then pages[#pages + 1] = p end end
+    for i, p in ipairs(pages) do
         local b = nav[i]
         b:SetSize(w - PAD * 2 + 4, ROW_H)
         b:SetPoint("TOPLEFT", 4, -BAR_H - PAD - (i - 1) * (ROW_H + 3))
@@ -121,11 +129,14 @@ local function create()
     hub.side:SetPoint("TOPLEFT")
     hub.side:SetPoint("BOTTOMLEFT")
     ns.Fill(hub.side, "BACKGROUND", 0.09, 0.1, 0.13, 1):SetAllPoints()
-    for i in ipairs(ns.PAGES) do
-        nav[i] = ns.PageButton(hub.side)
-        nav[i]:SetScript("OnClick", function(self)
-            if byWin[current.name] ~= self.page then self.page.fn() end -- a second click must not close the window
-        end)
+    for _, p in ipairs(ns.PAGES) do
+        if not p.barOnly then
+            local b = ns.PageButton(hub.side)
+            nav[#nav + 1] = b
+            b:SetScript("OnClick", function(self)
+                if byWin[current.name] ~= self.page then self.page.fn() end -- a second click must not close the window
+            end)
+        end
     end
     local bar = CreateFrame("Frame", nil, hub)
     bar:SetPoint("TOPLEFT")
@@ -213,8 +224,10 @@ function ns.RefreshBar()
     local long = function(one) return n * one + (n - 1) * GAP + BAR_PAD * 2 end
     bar:SetSize(vertical and width + BAR_PAD * 2 or long(width), vertical and long(size) or size + BAR_PAD * 2)
     bar.bg:SetVertexColor(0.05, 0.06, 0.08, ns.set.barBgAlpha)
-    bar:SetShown(ns.set.barShown and #shown > 0)
+    bar.count = #shown
+    ns.RefreshBarShown()
 end
+function ns.RefreshBarShown() if bar then bar:SetShown(ns.PanelOn("bar") and bar.count > 0) end end
 
 function ns.CreateBar()
     bar = CreateFrame("Frame", "CrusaderRaidToolsBar", UIParent)
@@ -225,7 +238,10 @@ function ns.CreateBar()
     ns.RestorePosition(bar, "CrusaderRaidToolsBar", "TOP", 0, -18)
     for i in ipairs(ns.PAGES) do
         local b = ns.PageButton(bar)
-        b:SetScript("OnClick", function() b.page.fn() end)
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b:SetScript("OnClick", function(_, click)
+            if click ~= "RightButton" then b.page.fn(b) elseif b.page.barOnly then ns.ToggleAllPanels() end
+        end)
         b:RegisterForDrag("LeftButton")
         b:SetScript("OnDragStart", bar:GetScript("OnDragStart"))
         b:SetScript("OnDragStop", bar:GetScript("OnDragStop"))
@@ -241,7 +257,7 @@ ns.Command("bar", function(arg)
         ns.set.barLocked = not ns.set.barLocked
         ns.Say(ns.set.barLocked and "Quick bar locked." or "Quick bar unlocked.")
     else
-        ns.set.barShown = not ns.set.barShown
+        ns.TogglePanel("bar")
     end
     ns.RefreshBar()
     ns.RefreshOptions()
