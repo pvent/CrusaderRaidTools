@@ -177,6 +177,9 @@ Trades between two other players are not visible to addons, so change those by h
 4. Press **Give** twice. Click the type first if it should be another one. If the item is not in the open loot window the button says
    **Record**: it only writes the new owner into the history, and you trade the item yourself.
 
+- **Bank and disenchant.** Enter the characters in Options -> Loot -> Loot window. As master looter you then get **Bank** and **DE** on
+  every item in the loot window, and both buttons in the distribution window. Press twice to give it, no roll needed. The buttons only
+  show while that character is in the group, and these items never count as a win.
 - **Won this raid** is always shown. Whether fewer wins go first is a choice for main spec and off-spec separately, both off at first.
 - **Gain** is the change in gear score with the item. For an off-spec roll it compares with the off-spec gear seen on that player in the last
   45 days. If none was seen, it shows how close the item comes to the best of its kind, which says nothing about what they have now.

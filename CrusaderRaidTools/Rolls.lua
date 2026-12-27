@@ -452,7 +452,8 @@ local function given(a)
     for _, e in ipairs(s.list) do rolled[a.id][e.name] = e end
     if s.left <= 0 then kept[a.id] = nil end
     tell("A", a.mode == "give" and "G" or "R", a.who, a.win, a.roll or "", a.rolls or "", itemString(a.link))
-    if a.win ~= "DE" then announce(string.format("%s gets %s%s.", a.who, a.link, a.roll and " (" .. ns.WINS[a.win]:lower() .. " " .. a.roll .. ")" or "")) end
+    if a.win == "BANK" then announce(string.format("%s goes to the bank (%s).", a.link, a.who))
+    elseif a.win ~= "DE" then announce(string.format("%s gets %s%s.", a.who, a.link, a.roll and " (" .. ns.WINS[a.win]:lower() .. " " .. a.roll .. ")" or "")) end
     ns.RefreshRolls()
 end
 
@@ -465,14 +466,14 @@ local function failed(why)
     ns.RefreshRolls()
 end
 
--- win: MS, OS, SR, RR, GIVE or DE; without one what the player rolled.
+-- win: a key of ns.WINS; without one what the player rolled.
 function ns.Award(name, win)
     if not S or S.left <= 0 or pending then return end
     if S.state == "roll" then ns.Say("Finish the roll first.") return end
     if not ns.CanAward() then ns.Say("Only the master looter can do that.") return end
     local e = find(name)
     win = win or e and not e.bad and e.kind or "GIVE"
-    local a = { id = S.id, link = S.link, who = name, win = win, roll = e and e.chain[1] or nil, rolls = ns.RollsText(S.id), by = me(), session = S, mode = ns.AwardMode() }
+    local a = { id = S.id, link = S.link, who = name, win = win, roll = not ns.NO_WIN[win] and e and e.chain[1] or nil, rolls = ns.RollsText(S.id), by = me(), session = S, mode = ns.AwardMode() }
     if a.rolls == "" then a.rolls = nil end
     if a.mode == "record" then
         ns.RecordAward(a, me())

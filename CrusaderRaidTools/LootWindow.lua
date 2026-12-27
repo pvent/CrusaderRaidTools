@@ -70,9 +70,40 @@ local function wornText(r)
     return r.old and ns.ItemName(tonumber(r.old:match("^%d+"))) or "|cff808080empty or not seen|r"
 end
 
+---------------------------------------------------------------- straight to the banker or disenchanter
+
+local QUICK = { BANK = "lootBank", DE = "lootDE" }
+local quick -- { key, till } of the button pressed once
+
+-- The assigned player, if in the group.
+local function assigned(kind) return ns.set[QUICK[kind]] ~= "" and ns.FindMember(ns.set[QUICK[kind]]) or nil end
+local function quickSure(key) return quick ~= nil and quick.key == key and GetTime() <= quick.till end
+
+-- key: which button. open: gets the item ready, for the loot window. The second press gives it.
+local function quickAward(kind, key, open)
+    local m = assigned(kind)
+    if not m then return end
+    if quickSure(key) then
+        quick = nil
+        if not open or open() then ns.Award(m.name, kind) end
+    else
+        quick = { key = key, till = GetTime() + CONFIRM }
+        C_Timer.After(CONFIRM + 0.1, ns.RefreshRolls)
+    end
+    ns.RefreshRolls()
+end
+local function quickTooltip(b, kind)
+    local m = assigned(kind)
+    if not m then return end
+    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    GameTooltip:AddLine((kind == "BANK" and "To the bank: " or "To be disenchanted: ") .. m.name)
+    GameTooltip:AddLine("Press twice. Does not count as a win.", 0.8, 0.8, 0.8)
+    GameTooltip:Show()
+end
+
 ---------------------------------------------------------------- the loot window
 
-local LW, LROW, LMAX = 250, 36, 16
+local LW, LROW, LMAX = 290, 36, 16
 local loot
 local lootRows = {}
 local announced = {} -- [corpse] = true
@@ -140,6 +171,17 @@ local function drawLoot()
             manual = manual or hand
             row.note:SetText(id and reserveNote(id) or hand and "|cff808080click to distribute|r" or "")
             row.bar:SetVertexColor(c.r, c.g, c.b, 1)
+            local right = 0
+            for _, b in ipairs(row.quick) do
+                local on = hand and not ns.Rolling() and not ns.PendingAward() and assigned(b.kind) ~= nil
+                b:SetShown(on and true or false)
+                if on then
+                    b:SetPoint("BOTTOMRIGHT", -3 - right, 3)
+                    b.text:SetText(quickSure(b.kind .. slot) and "|cffffb34dSure?|r" or b.label)
+                    right = right + 38
+                end
+            end
+            row.note:SetWidth(LW - LROW - 20 - right)
             row.on = s and s.mine and id == s.id
             row.bg:SetVertexColor(row.on and 0.16 or 0.1, row.on and 0.3 or 0.12, row.on and 0.4 or 0.15, 1)
             row:Show()
@@ -185,6 +227,19 @@ local function createLoot()
         row.note = ns.Text(row, 10)
         row.note:SetPoint("BOTTOMLEFT", LROW + 6, 4)
         row.note:SetWidth(LW - LROW - 20)
+        row.quick = {}
+        for n, def in ipairs({ { "DE", "DE" }, { "BANK", "Bank" } }) do
+            local b
+            b = ns.TextButton(row, def[2], 36, function()
+                local link = row.link
+                quickAward(b.kind, b.kind .. row.slot, function() return link and ns.OpenItem(link, copies(tonumber(link:match("item:(%d+)")))) end)
+            end)
+            b.kind, b.label = def[1], def[2]
+            b:SetHeight(15)
+            b:HookScript("OnEnter", function() quickTooltip(b, b.kind) end)
+            b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+            row.quick[n] = b
+        end
         row:SetScript("OnClick", lootClick)
         row:SetScript("OnEnter", function()
             row.bg:SetVertexColor(0.24, 0.42, 0.55, 1)
@@ -251,6 +306,7 @@ end)
 ns.On("LOOT_SLOT_CLEARED", drawLoot)
 ns.On("LOOT_SLOT_CHANGED", drawLoot)
 ns.On("LOOT_CLOSED", function()
+    quick = nil
     if loot then loot:Hide() end
     local s = ns.Session()
     if dist and dist:IsShown() and s and (s.mine or s.give) and (s.state == "pick" or s.left <= 0) then dist:Hide() end -- nothing started yet, or all given
@@ -359,7 +415,7 @@ local function drawDist()
     if not dist or not dist:IsShown() then return end
     local s = ns.Session()
     if not s then dist:Hide() return end
-    if winItem ~= s.id then winItem, armed = s.id, nil wipe(winOf) offset = 0 end
+    if winItem ~= s.id then winItem, armed, quick = s.id, nil, nil wipe(winOf) offset = 0 end
     local host, hands, record = (s.mine or s.give) and ns.CanRoll() or false, ns.CanAward(), ns.AwardMode() == "record"
     local pending = ns.PendingAward()
     dist.title:SetText(host and "Distribute" or "Loot of " .. s.by .. (s.council and ", your vote counts" or ""))
@@ -379,9 +435,10 @@ local function drawDist()
     dist.reserved:SetShown(host and not rolling and s.left > 0 and #names > 0)
     dist.open.text:SetText(s.state == "done" and s.mode == "MS" and "Roll again" or #names > 0 and "Open roll" or "Roll")
     dist.seconds:SetText(ns.set.rollSeconds .. " s")
-    local de = ns.set.lootDE ~= "" and ns.FindMember(ns.set.lootDE)
-    dist.de:SetShown(hands and not rolling and s.left > 0 and de and true or false)
-    dist.de.text:SetText(armed and de and armed.name == "DE" and "Sure?" or "Disenchant")
+    for _, b in ipairs(dist.quick) do
+        b:SetShown(hands and not rolling and not pending and s.left > 0 and assigned(b.kind) ~= nil)
+        b.text:SetText(quickSure(b.kind) and "|cffffb34dSure?|r" or ns.WINS[b.kind])
+    end
     dist.main:SetShown(rolling and s.ms > 0)
     dist.off:SetShown(rolling and s.mode == "MS" and s.os > 0)
     dist.all.text:SetText(everybody and "Everybody" or "Rolled only")
@@ -476,18 +533,14 @@ local function createDist()
         for i, c in ipairs(candidates(ns.Session())) do if c.name == name then offset = i - 1 end end
         drawDist()
     end)
-    dist.de = button("Disenchant", 74, 242, function()
-        local m = ns.FindMember(ns.set.lootDE)
-        if armed and armed.name == "DE" and GetTime() <= armed.till then
-            armed = nil
-            if m then ns.Award(m.name, "DE") end
-        else
-            armed = { name = "DE", till = GetTime() + CONFIRM }
-            C_Timer.After(CONFIRM + 0.1, ns.RefreshRolls)
-        end
-        drawDist()
-    end)
-    dist.tie = button("Reroll tie", 70, 320, function() ns.RollTie() end)
+    dist.quick = { button("", 74, 242, function() quickAward("DE", "DE") end), button("", 50, 320, function() quickAward("BANK", "BANK") end) }
+    for i, kind in ipairs({ "DE", "BANK" }) do
+        local b = dist.quick[i]
+        b.kind = kind
+        b:HookScript("OnEnter", function() quickTooltip(b, kind) end)
+        b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    dist.tie = button("Reroll tie", 70, 374, function() ns.RollTie() end)
     local less = button("-", 18, DW - 92, function() changeSeconds(-5) end)
     local more = button("+", 18, DW - 24, function() changeSeconds(5) end)
     dist.seconds = ns.Text(dist, 11, "CENTER")
@@ -570,7 +623,7 @@ local function createDist()
         dist.bar:SetAlpha(part > 0 and 1 or 0)
     end)
     dist:SetScript("OnHide", function()
-        armed = nil
+        armed, quick = nil, nil
         ns.CloseSession()
         drawLoot()
     end)
@@ -681,7 +734,7 @@ local function drawOwner()
 end
 
 local function createOwner()
-    owner = panel("CrusaderRaidToolsOwner", "", 380, 420)
+    owner = panel("CrusaderRaidToolsOwner", "", 440, 420)
     owner:SetFrameStrata("DIALOG")
     owner.item = ns.Text(owner, 12)
     owner.item:SetPoint("TOPLEFT", 8, -32)
@@ -698,9 +751,9 @@ local function createOwner()
         types[i]:SetPoint("TOPLEFT", 8 + (i - 1) * 61, -74)
     end
     for i = 1, 42 do
-        local b = ns.TextButton(owner, "", 119, function(self) owner.name:ClearFocus() owner.who = self.who drawOwner() end)
+        local b = ns.TextButton(owner, "", 139, function(self) owner.name:ClearFocus() owner.who = self.who drawOwner() end)
         b:SetHeight(18)
-        b:SetPoint("TOPLEFT", 8 + (i - 1) % 3 * 122, -102 - math.floor((i - 1) / 3) * 20)
+        b:SetPoint("TOPLEFT", 8 + (i - 1) % 3 * 142, -102 - math.floor((i - 1) / 3) * 20)
         names[i] = b
     end
     owner.counts = ns.TextButton(owner, "", 160, function() owner.free = not owner.free drawOwner() end)

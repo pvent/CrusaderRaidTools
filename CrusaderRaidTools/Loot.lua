@@ -397,8 +397,9 @@ ns.Every(function()
 end)
 
 -- win: how it was won. free: does not count as a win.
-ns.WINS = { MS = "Main", OS = "Off", SR = "Reserved", RR = "Random", GIVE = "Given", DE = "Disenchant" }
-ns.WIN_ORDER = { "MS", "OS", "SR", "RR", "GIVE", "DE" }
+ns.WINS = { MS = "Main", OS = "Off", SR = "Reserved", RR = "Random", GIVE = "Given", DE = "Disenchant", BANK = "Bank" }
+ns.WIN_ORDER = { "MS", "OS", "SR", "RR", "GIVE", "DE", "BANK" }
+ns.NO_WIN = { DE = true, BANK = true } -- not for the player who gets it
 
 -- [name] = { MS, OS, SR, other, plus = main-spec wins that count, plusOS, items = { entries } } for this raid.
 local wins = {}
@@ -407,7 +408,7 @@ function ns.RaidWins(name)
         wipe(wins)
         local night = ns.NightId()
         for _, e in ipairs(night and ns.db.loot or {}) do
-            if e.night == night and e.win ~= "DE" then
+            if e.night == night and not ns.NO_WIN[e.win] then
                 local w = wins[e.who] or { MS = 0, OS = 0, SR = 0, other = 0, plus = 0, plusOS = 0, items = {} }
                 wins[e.who] = w
                 local key = w[e.win or ""] and e.win or "other"
@@ -606,7 +607,7 @@ local function tonight()
     local count, class, order, main = {}, {}, {}, {}
     local night = ns.db.night
     for _, e in ipairs(ns.db.loot) do
-        if night.id and e.night == night.id and e.win ~= "DE" then
+        if night.id and e.night == night.id and not ns.NO_WIN[e.win] then
             if not count[e.who] then order[#order + 1] = e.who end
             count[e.who], class[e.who] = (count[e.who] or 0) + 1, e.class
             if e.win == "MS" or e.win == "SR" then main[e.who] = (main[e.who] or 0) + 1 end
