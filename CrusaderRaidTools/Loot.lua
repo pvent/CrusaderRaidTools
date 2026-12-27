@@ -1,7 +1,7 @@
 -- Loot history, and which player gains most from an item or tier token.
 local _, ns = ...
 
-local MAX_LOOT, NIGHT, AFTER_KILL = 1000, 6 * 3600, 30 * 60
+local MAX_LOOT, AFTER_KILL = 1000, 30 * 60
 local MIN_GAIN = 0.002      -- share of the gear score; less is noise
 local RECHECK = 10          -- seconds between looks for changed gear
 local BADGE = 29434
@@ -169,6 +169,80 @@ local function gainTexts(list, count)
     return out
 end
 
+---------------------------------------------------------------- one player and one item
+
+local function choicesFor(id)
+    if TOKENS[id] then return setPieces(TOKENS[id]) end
+    local own = ns.ITEMS[id] and ns.Item(tostring(id))
+    return own and { own } or {}
+end
+
+function ns.CanWear(id, class)
+    if TOKENS[id] then return TOKENS[id].classes:find(class, 1, true) ~= nil end
+    local it = ns.ITEMS[id] and ns.Item(tostring(id))
+    return not it or ns.CanUse(it, class)
+end
+
+-- Best other role of the class for these items, by how close they come to the best of their kind.
+local function offRole(choices, class, main, content)
+    local share, pick, piece = 0, nil, nil
+    for _, key in ipairs(ns.CLASS_ROLES[class]) do
+        local role = ns.ROLES[key]
+        for _, it in ipairs(choices) do
+            local s = role ~= main and ns.CanUse(it, class) and ns.ItemShare(it, role, class, content) or 0
+            if s > share then share, pick, piece = s, role, it end
+        end
+    end
+    return pick, share, piece
+end
+
+-- What the item would be for a player: { role, gain, id = piece, old = record of the item it replaces }.
+-- For an off-spec without known gear only { role, share } of the best item of its kind. nil: gear or item unknown.
+function ns.LootCompare(m, id, offspec)
+    local g, choices, content = ns.db.gear[m.guid], choicesFor(id), ns.AuditContent()
+    if not g or #choices == 0 then return end
+    if not ns.CanWear(id, g.class) then return { cannot = true } end
+    local w = wornScore(g, content)
+    if offspec and #ns.CLASS_ROLES[g.class] > 1 then
+        local role, share, piece = offRole(choices, g.class, w.role, content)
+        if not role then return { role = w.role, gain = 0, off = true } end
+        local sets = ns.db.gearSets[m.guid]
+        g = sets and sets[role.key]
+        if not g then return { role = role, share = share, id = piece.id, off = true } end
+        w = { role = role, content = content, share = (ns.GearCheck(g, role, content)) }
+    end
+    local items = {}
+    for slot, record in pairs(g.items) do items[slot] = record end
+    local best = { role = w.role, gain = 0, off = offspec }
+    for _, it in ipairs(choices) do
+        if ns.CanUse(it, g.class) then
+            local gain, slot = tryItem(it, g, items, w)
+            if gain > best.gain or not best.id then
+                slot = slot or it.slot == WEAPON and (it.kind == SHIELD or it.kind == HELD or it.hand == OFF_ONLY) and 17 or it.slot == WEAPON and 16
+                    or slotsFor[it.slot] and slotsFor[it.slot][1]
+                best.gain, best.id, best.old = gain, it.id, slot and items[slot]
+            end
+        end
+    end
+    return best
+end
+
+-- Remembers what somebody wore in each role, so an off-spec roll can be judged later. One player a second.
+local filed = setmetatable({}, { __mode = "k" })
+ns.Every(function()
+    if not IsInRaid() or InCombatLockdown() then return end
+    for _, m in ipairs(ns.roster) do
+        local g = ns.db.gear[m.guid]
+        if g and not filed[g] and g.points and #ns.CLASS_ROLES[g.class] > 1 then
+            filed[g] = true
+            local role = ns.AuditRole({ name = "", class = g.class, points = g.points, items = g.items }, (ns.AuditContent()))
+            ns.db.gearSets[m.guid] = ns.db.gearSets[m.guid] or {}
+            ns.db.gearSets[m.guid][role.key] = { name = g.name, class = g.class, t = g.t, items = g.items }
+            return
+        end
+    end
+end)
+
 ---------------------------------------------------------------- item tooltips
 
 -- The first gear score of each role is slow, so those are worked out ahead, one player a second.
@@ -248,21 +322,234 @@ local function lastKill()
     end
 end
 
-ns.On("CHAT_MSG_LOOT", function(msg)
-    local inside, kind = IsInInstance()
-    if not ns.set.lootLog or not inside or kind ~= "raid" then return end
-    local link = msg:match("|c%x+|Hitem:.-|h.-|h|r")
-    local id = link and tonumber(link:match("item:(%d+)"))
-    if not id or not QUALITY[link:match("|c%x%x(%x+)"):lower()] or not isGear(id) then return end
-    local who = looter(msg)
-    if not who then return end
-    local class
-    for _, m in ipairs(ns.roster) do if m.name == who then class = m.class end end
+---------------------------------------------------------------- this raid: whose wins count
+
+-- ns.db.night = { id = when it began, open, prev = the one before, closed, keep = disbanded on purpose }
+local RESUME, LEFT_FOR = 2 * 3600, 10
+local leftAt
+
+function ns.NightId() return ns.db.night.open and ns.db.night.id or nil end
+
+function ns.NightText()
+    local n, count = ns.db.night, 0
+    if not n.id then return "Starts when you join a raid." end
+    for _, e in ipairs(ns.db.loot) do if e.night == n.id then count = count + 1 end end
+    return string.format("%s since %s, %d %s.", n.open and "Counting" or "|cff999999Ended.|r Counted", date("%d %b %H:%M", n.id), count, count == 1 and "item" or "items")
+end
+
+local dirty = true
+function ns.LootChanged()
+    dirty = true
+    ns.RefreshLoot()
+    ns.RefreshReserves()
+    ns.RefreshRolls()
+end
+
+local function startNight()
+    local n = ns.db.night
+    n.prev, n.id = n.id, math.max(ns.Now(), (n.id or 0) + 1)
+    n.open, n.keep, n.closed = true, nil, nil
+end
+
+function ns.ResetNight()
+    startNight()
+    ns.db.night.open = IsInRaid() and true or false
+    ns.Say("Items won count from zero again. The history is kept; |cffffff00/crt rolls resume|r undoes this.")
+    ns.LootChanged()
+end
+
+function ns.ResumeNight()
+    local n = ns.db.night
+    if n.closed and not n.open and not IsInRaid() then
+        n.keep, n.closed = true, ns.Now()
+        ns.Say("The next raid you join within two hours continues the last one.")
+        return
+    end
+    if not n.prev then ns.Say("There is no earlier raid to resume.") return end
+    for _, e in ipairs(ns.db.loot) do if e.night == n.id then e.night = n.prev end end
+    n.id, n.prev = n.prev, nil
+    if not n.open then n.keep, n.closed = true, ns.Now() end
+    ns.Say("Continuing the raid of " .. date("%d %b %H:%M", n.id) .. ".")
+    ns.LootChanged()
+end
+
+ns.Every(function()
+    local n = ns.db.night
+    if IsInRaid() then
+        leftAt = nil
+        if ns.Disbanding() then n.keep = true end
+        if n.open then return end
+        local recent = n.closed and ns.Now() - n.closed < RESUME
+        if n.id and recent and (n.keep or ns.db.regroup.till) then
+            n.open, n.keep, n.closed = true, nil, nil
+            ns.Say("Same raid again: items won before the break still count.")
+        else
+            startNight()
+            if recent then ns.Say("New raid: items won count from zero. |cffffff00/crt rolls resume|r continues the raid before.") end
+        end
+        ns.LootChanged()
+    elseif n.open and ns.set.rollReset then
+        leftAt = leftAt or GetTime()
+        if GetTime() - leftAt < LEFT_FOR then return end
+        n.open, n.closed, leftAt = false, ns.Now(), nil
+        ns.LootChanged()
+    end
+end)
+
+-- win: how it was won. free: does not count as a win.
+ns.WINS = { MS = "Main", OS = "Off", SR = "Reserved", RR = "Random", GIVE = "Given", DE = "Disenchant" }
+ns.WIN_ORDER = { "MS", "OS", "SR", "RR", "GIVE", "DE" }
+
+-- [name] = { MS, OS, SR, other, plus = main-spec wins that count, plusOS, items = { entries } } for this raid.
+local wins = {}
+function ns.RaidWins(name)
+    if dirty then
+        wipe(wins)
+        local night = ns.NightId()
+        for _, e in ipairs(night and ns.db.loot or {}) do
+            if e.night == night and e.win ~= "DE" then
+                local w = wins[e.who] or { MS = 0, OS = 0, SR = 0, other = 0, plus = 0, plusOS = 0, items = {} }
+                wins[e.who] = w
+                local key = w[e.win or ""] and e.win or "other"
+                w[key], w.items[#w.items + 1] = w[key] + 1, e
+                if not e.free and (e.win == "MS" or e.win == "SR" and ns.set.rollCountSR) then w.plus = w.plus + 1 end
+                if not e.free and e.win == "OS" then w.plusOS = w.plusOS + 1 end
+            end
+        end
+        dirty = false
+    end
+    return wins[name]
+end
+
+---------------------------------------------------------------- saving and changing entries
+
+-- award = { id, link, who, win, free, roll, rolls, by }
+local function fill(e, a)
+    e.win, e.free, e.roll, e.rolls, e.by = a.win, a.free or nil, a.roll, a.rolls, a.by
+end
+
+local function save(link, who, award)
+    local m = ns.FindMember(who)
     local boss, killed = lastKill()
     local list = ns.db.loot
-    list[#list + 1] = { t = ns.Now(), id = id, link = link, who = who, class = class, zone = (GetInstanceInfo()), boss = boss, killed = killed }
+    local e = { t = ns.Now(), id = tonumber(link:match("item:(%d+)")), link = link, who = who, class = m and m.class,
+        zone = (GetInstanceInfo()), boss = boss, killed = killed, night = ns.NightId() }
+    if award then fill(e, award) end
+    list[#list + 1] = e
     while #list > MAX_LOOT do table.remove(list, 1) end
-    ns.RefreshLoot()
+    ns.LootChanged()
+    return e
+end
+
+-- Newest entry of an item, of one owner, not older than some seconds.
+local function newest(id, who, seconds, open)
+    for i = #ns.db.loot, 1, -1 do
+        local e = ns.db.loot[i]
+        if ns.Now() - e.t > seconds then return end
+        if e.id == id and e.who == who and not (open and e.win) then return e end
+    end
+end
+
+-- An award and the chat line about it come in any order, and the chat line can be missing for players far away.
+local expected = {}
+local function drop(a) for i, other in ipairs(expected) do if other == a then table.remove(expected, i) return true end end end
+ns.ForgetAward = drop
+function ns.ExpectAward(a, theirs)
+    local e = theirs and newest(a.id, a.who, 60, true)
+    if e then fill(e, a) ns.LootChanged() return end
+    expected[#expected + 1] = a
+    C_Timer.After(theirs and 6 or 12, function()
+        if drop(a) and ns.set.lootLog and (theirs or a.sure) then save(a.link, a.who, a).unseen = true end
+    end)
+end
+
+-- For items that were looted before the roll: the entry of whoever holds it gets the new owner.
+function ns.RecordAward(a, holder)
+    if not ns.set.lootLog then return end
+    local e = newest(a.id, holder, 12 * 3600, true) or newest(a.id, a.who, 12 * 3600, true)
+    if not e then save(a.link, a.who, a) return end
+    if e.who ~= a.who then
+        local m = ns.FindMember(a.who)
+        e.first, e.who, e.class = e.first or e.who, a.who, m and m.class
+    end
+    fill(e, a)
+    ns.LootChanged()
+end
+
+function ns.ChangeLoot(e, who, win, free, quiet)
+    local before = e.who
+    if who ~= before then
+        local m = ns.FindMember(who)
+        e.first, e.who, e.class = e.first or before, who, m and m.class or nil
+    end
+    e.win, e.free = win, free or nil
+    if not quiet then ns.Send(string.format("L~%s~M;%d;%s;%s;%s;%d;%d", UnitGUID("player"), e.id, before, who, win or "-", free and 1 or 0, e.t), nil, true) end
+    ns.LootChanged()
+end
+-- Somebody else changed an entry: they may if they lead the loot or owned the item. Of two copies the one saved closest to t.
+function ns.LootMoved(id, before, who, win, free, t)
+    local e, off
+    for _, o in ipairs(ns.db.loot) do
+        local far = math.abs(o.t - (t or 0))
+        if o.id == id and o.who == before and far < 300 and (not off or far < off) then e, off = o, far end
+    end
+    if e then ns.ChangeLoot(e, who, win, free, true) end
+end
+
+ns.On("CHAT_MSG_LOOT", function(msg)
+    if not ns.set.lootLog then return end
+    local link = msg:match("|c%x+|Hitem:.-|h.-|h|r")
+    local id = link and tonumber(link:match("item:(%d+)"))
+    if not id then return end
+    local who, award = looter(msg), nil
+    if not who then return end
+    for _, a in ipairs(expected) do if not award and a.id == id and a.who == who then award = a end end
+    if award then
+        drop(award)
+        if award.onLooted then award.onLooted() end
+    else
+        local inside, kind = IsInInstance()
+        if not inside or kind ~= "raid" or not QUALITY[link:match("|c%x%x(%x+)"):lower()] or not isGear(id) then return end
+        local e = newest(id, who, 60)
+        if e and e.unseen then e.unseen = nil return end -- already saved from the award
+    end
+    save(link, who, award)
+end)
+
+-- Items you trade away: the entry follows, with the roll if the other player rolled for it.
+local trade
+local function tradeItems()
+    if not trade then return end
+    trade.items = {}
+    for slot = 1, 6 do
+        local link = GetTradePlayerItemLink(slot)
+        if link then trade.items[#trade.items + 1] = tonumber(link:match("item:(%d+)")) end
+    end
+end
+ns.On("TRADE_SHOW", function() trade = { who = ns.ShortName(UnitName("NPC")), items = {} } tradeItems() end)
+ns.On("TRADE_PLAYER_ITEM_CHANGED", tradeItems)
+ns.On("UI_INFO_MESSAGE", function(kind, msg)
+    if not trade or (msg or kind) ~= ERR_TRADE_COMPLETE then return end
+    local done = trade
+    trade = nil
+    if not ns.set.lootTrade or not done.who then return end
+    local own = ns.ShortName(UnitName("player"))
+    for _, id in ipairs(done.items) do
+        -- Recorded before the trade: the entry is right already, and another copy may still be in the bags.
+        local recorded
+        for _, o in ipairs(ns.db.loot) do
+            if o.id == id and o.who == done.who and o.first == own and not o.traded and ns.Now() - o.t < 12 * 3600 then recorded = o end
+        end
+        local e = not recorded and newest(id, own, 12 * 3600)
+        if recorded then recorded.traded = true end
+        if e then
+            e.traded = true
+            local win, roll, rolls = ns.RollOf(id, done.who)
+            if win then e.roll, e.rolls = roll, rolls end
+            ns.ChangeLoot(e, done.who, win or e.win, not win and e.free)
+            ns.Say(string.format("Loot history: %s now belongs to %s (%s).", e.link, done.who, win and ns.WINS[win] or "type not set"))
+        end
+    end
 end)
 
 -- Without boss events a kill is noticed a few seconds late, when the first items may already be looted.
@@ -274,17 +561,18 @@ ns.OnPullEnd(function(pull)
         if e.t < ended then break end
         e.boss, e.killed = pull.boss, ended
     end
-    ns.RefreshLoot()
+    ns.LootChanged()
 end)
 
 ---------------------------------------------------------------- window
 
-local WIDTH, ROWS, ROW_H, BEST_ROWS, BEST_H = 640, 14, 18, 8, 16
+local WIDTH, ROWS, ROW_H, BEST_ROWS, BEST_H = 740, 14, 18, 8, 16
 local BEST_TOP = 112 + ROWS * ROW_H + 10
 local win
 local rows, offset, shown = {}, 0, {}
 local chosen, chosenLink -- item in the lower half
 local armed              -- entry waiting for the second right-click
+local onlyNight = false  -- list only this raid
 
 local function colourName(name, class)
     local c = RAID_CLASS_COLORS[class or ""]
@@ -297,27 +585,40 @@ local function filtered()
     local text, out = win.filter:GetText():lower(), {}
     for i = #ns.db.loot, 1, -1 do
         local e = ns.db.loot[i]
-        local all = (e.who .. "\n" .. entryName(e) .. "\n" .. (e.boss or "")):lower()
-        if text == "" or all:find(text, 1, true) then out[#out + 1] = e end
+        local all = (e.who .. "\n" .. entryName(e) .. "\n" .. (e.boss or "") .. "\n" .. (ns.WINS[e.win] or "no type")):lower()
+        if (not onlyNight or e.night and e.night == ns.db.night.id) and (text == "" or all:find(text, 1, true)) then out[#out + 1] = e end
     end
     return out
 end
 
--- Items per player since the start of this raid night, most first.
+-- "2 main, 1 off", or nil without items.
+function ns.WinsText(w)
+    if not w then return end
+    local out = {}
+    for _, k in ipairs({ { "MS", "main" }, { "SR", "reserved" }, { "OS", "off" }, { "other", "other" } }) do
+        if w[k[1]] > 0 then out[#out + 1] = w[k[1]] .. " " .. k[2] end
+    end
+    return table.concat(out, ", ")
+end
+
+-- Items per player of this raid, most first. After the raid the last one stays readable.
 local function tonight()
-    local count, class, order = {}, {}, {}
+    local count, class, order, main = {}, {}, {}, {}
+    local night = ns.db.night
     for _, e in ipairs(ns.db.loot) do
-        if ns.Now() - e.t < NIGHT then
+        if night.id and e.night == night.id and e.win ~= "DE" then
             if not count[e.who] then order[#order + 1] = e.who end
             count[e.who], class[e.who] = (count[e.who] or 0) + 1, e.class
+            if e.win == "MS" or e.win == "SR" then main[e.who] = (main[e.who] or 0) + 1 end
         end
     end
     table.sort(order, function(a, b)
         if count[a] ~= count[b] then return count[a] > count[b] end
         return a < b
     end)
-    for i, who in ipairs(order) do order[i] = colourName(who, class[who]) .. " " .. count[who] end
-    return #order > 0 and "Tonight: " .. table.concat(order, ", ") or "No items saved tonight."
+    for i, who in ipairs(order) do order[i] = colourName(who, class[who]) .. " " .. count[who] .. (main[who] and " (" .. main[who] .. " main)" or "") end
+    local label = night.open and "This raid: " or "Last raid: "
+    return #order > 0 and label .. table.concat(order, ", ") or "No items saved this raid."
 end
 
 local function postBoss()
@@ -396,6 +697,7 @@ function ns.RefreshLoot()
             row.date:SetText(date("%d %b %H:%M", e.t))
             row.item:SetText((e.link:match("^|c%x+") or "") .. entryName(e) .. "|r")
             row.who:SetText(colourName(e.who, e.class))
+            row.how:SetText(e.win and (e.free and "|cff999999" or "") .. ns.WINS[e.win] .. (e.roll and " " .. e.roll or "") or "|cff808080not set|r")
             row.boss:SetText(armed == e and "|cfff26659right-click again to delete|r" or e.boss or "|cff808080" .. (e.zone or "") .. "|r")
         end
     end
@@ -413,6 +715,7 @@ local function rowClick(row, button)
         if armed == e then
             for i, other in ipairs(ns.db.loot) do if other == e then table.remove(ns.db.loot, i) break end end
             armed = nil
+            ns.LootChanged()
         else
             armed = e
             C_Timer.After(3, function() if armed == e then armed = nil ns.RefreshLoot() end end)
@@ -429,12 +732,17 @@ local function rowTooltip(row)
     if not row.entry then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip:SetHyperlink(row.entry.link:match("|H(item:.-)|h"))
+    local e = row.entry
+    if e.rolls then GameTooltip:AddLine("Rolls: " .. e.rolls:gsub(",", ", "), 0.4, 0.75, 0.95, true) end
+    if e.first then GameTooltip:AddLine("First looted by " .. e.first, 0.4, 0.75, 0.95) end
+    if e.by then GameTooltip:AddLine("Given by " .. e.by, 0.4, 0.75, 0.95) end
+    if e.free then GameTooltip:AddLine("Does not count as a win", 0.4, 0.75, 0.95) end
     GameTooltip:AddLine("Click: who gains most. Shift-click: link in chat.", 0.6, 0.6, 0.6)
     GameTooltip:AddLine("Right-click twice: delete this entry.", 0.6, 0.6, 0.6)
     GameTooltip:Show()
 end
 
-local COLUMNS = { { "date", "Date", 2, 86 }, { "item", "Item", 92, 250 }, { "who", "Player", 346, 90 }, { "boss", "Last boss", 440, 178 } }
+local COLUMNS = { { "date", "Date", 2, 86 }, { "item", "Item", 92, 236 }, { "who", "Player", 332, 86 }, { "how", "Won with", 422, 94 }, { "boss", "Last boss", 520, 138 } }
 
 local function newRow(i)
     local row = CreateFrame("Button", nil, win)
@@ -450,6 +758,9 @@ local function newRow(i)
         row[col[1]] = fs
     end
     row.date:SetTextColor(0.6, 0.66, 0.72)
+    local change = ns.TextButton(row, "Change", 52, function(b) if row.entry then ns.EditOwner(row.entry, b) end end)
+    change:SetHeight(ROW_H - 2)
+    change:SetPoint("RIGHT", -1, 0)
     row:SetScript("OnClick", rowClick)
     row:SetScript("OnEnter", rowTooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -473,6 +784,14 @@ local function create()
     win.filter:SetScript("OnEnterPressed", function() win.filter:ClearFocus() end)
     win.count = label("", 262, -39)
     ns.TextButton(win, "Post last boss", 110, postBoss):SetPoint("TOPRIGHT", -10, -35)
+    local nightOnly
+    nightOnly = ns.TextButton(win, "All raids", 80, function()
+        onlyNight, offset = not onlyNight, 0
+        nightOnly.text:SetText(onlyNight and "This raid" or "All raids")
+        ns.RefreshLoot()
+    end)
+    nightOnly:SetPoint("TOPRIGHT", -124, -35)
+    ns.TextButton(win, "Rolls page", 80, function() ns.ShowReserves() end):SetPoint("TOPRIGHT", -208, -35)
     win.tonight = ns.Text(win, 11)
     win.tonight:SetPoint("TOPLEFT", 12, -62)
     win.tonight:SetSize(WIDTH - 24, 28)

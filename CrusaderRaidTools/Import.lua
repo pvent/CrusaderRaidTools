@@ -80,6 +80,8 @@ local function decode(text)
     return value()
 end
 
+ns.DecodeJSON = decode
+
 ---------------------------------------------------------------- names
 
 -- Raid-Helper puts these in the place of the class.
@@ -160,6 +162,8 @@ local function cells(line)
     for i, c in ipairs(out) do out[i] = c:match("^%s*(.-)%s*$") end
     return out
 end
+
+ns.Cells = cells
 
 local HEAD = { name = "name", username = "name", player = "name", character = "name", class = "class", classname = "class",
     spec = "spec", specname = "spec", status = "status" }

@@ -102,7 +102,7 @@ end
 local function initDB()
     if type(CrusaderRaidToolsDB) ~= "table" then CrusaderRaidToolsDB = {} end
     local db = CrusaderRaidToolsDB
-    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "pally", "manaWatch", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "regroup", "barButtons", "pages", "packs", "settings", "enabled", "order", "pos" }) do
+    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "pally", "manaWatch", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "night", "reserves", "gearSets", "regroup", "barButtons", "pages", "packs", "settings", "enabled", "order", "pos" }) do
         if type(db[field]) ~= "table" then db[field] = {} end
     end
     -- Up to 2.4 the invite keywords were separated by spaces.
@@ -403,25 +403,27 @@ end
 
 ---------------------------------------------------------------- sync
 
-local queue, heard = {}, {}
+local queue, urgent, heard = {}, {}, {}
 
 local function channel()
     if IsInRaid() then return "RAID" end
     if IsInGroup() then return "PARTY" end
 end
 
--- prefix: for messages of another addon, such as PallyPower.
-local function send(msg, prefix)
-    if channel() and #queue < 200 then queue[#queue + 1] = { prefix or PREFIX, msg } end
+-- prefix: for messages of another addon, such as PallyPower. first: goes out before everything that waits, for rolls.
+local function send(msg, prefix, first)
+    local list = first and urgent or queue
+    if channel() and #list < 200 then list[#list + 1] = { prefix or PREFIX, msg } end
 end
 
 ns.Send = send
 
 local function flushQueue()
     local ch = channel()
-    if not ch then wipe(queue) return end
-    if queue[1] and C_ChatInfo then
-        local m = table.remove(queue, 1)
+    if not ch then wipe(queue) wipe(urgent) return end
+    local list = urgent[1] and urgent or queue
+    if list[1] and C_ChatInfo then
+        local m = table.remove(list, 1)
         C_ChatInfo.SendAddonMessage(m[1], m[2], ch)
     end
 end
@@ -845,6 +847,7 @@ for name, fn in pairs({
     help = function()
         ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list] | buffs | mana [post, edit] | cc | unknown | invite | import | words | log | history | sync | clear | reset")
         ns.Say("Raid leading: /crt assign | bless [test, post] | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite")
+        ns.Say("Loot: /crt roll [item] | rolls [reset, resume]. As master looter, click an item in the loot window.")
         ns.Say("Window: /crt menu | bar [text, short, icon, lock] | bars [all]")
     end,
 }) do commands[name] = fn end

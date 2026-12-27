@@ -11,6 +11,7 @@ ns.PAGES = {
     { key = "bless", label = "Blessings", short = "P", tip = "Paladin blessings, shared with PallyPower", win = "Blessings", icon = "Interface\\Icons\\Spell_Magic_GreaterBlessingofKings", fn = function() ns.ShowBlessings() end },
     { key = "marks", label = "Marks", short = "M", tip = "Raid marks for players and packs", win = "Marks", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", fn = function() ns.ShowMarks() end },
     { key = "loot", label = "Loot", short = "L", tip = "Loot history and who gains most", win = "Loot", icon = "Interface\\Icons\\INV_Misc_Bag_08", fn = function() ns.ShowLoot() end },
+    { key = "rolls", label = "Rolls", short = "R", tip = "Soft reserves and items won this raid", win = "Rolls", icon = "Interface\\Buttons\\UI-GroupLoot-Dice-Up", fn = function() ns.ShowReserves() end },
     { key = "import", label = "Invites", short = "I", tip = "Invite from Raid-Helper or a list", win = "Import", icon = "Interface\\Icons\\INV_Letter_15", fn = function() ns.ShowImport() end },
     { key = "cc", label = "Breaks", short = "K", tip = "Crowd control breaks", win = "Breaks", icon = "Interface\\Icons\\Spell_Nature_Polymorph", fn = function() ns.ShowBreaks() end },
     { key = "options", label = "Options", short = "O", tip = "Options", win = "Options", icon = "Interface\\Icons\\Trade_Engineering", fn = function() ns.ToggleOptions() end },

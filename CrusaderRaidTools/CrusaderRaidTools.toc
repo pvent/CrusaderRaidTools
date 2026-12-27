@@ -1,8 +1,8 @@
 ## Interface: 20503
 ## Title: CrusaderRaidTools
-## Notes: Raid cooldown tracker, buff check, prep audit, assignments, marks and loot history.
+## Notes: Raid cooldown tracker, buff check, prep audit, assignments, marks, rolls and loot history.
 ## Author: pvent
-## Version: 2.9.0
+## Version: 2.10.0
 ## SavedVariables: CrusaderRaidToolsDB
 
 Data.lua
@@ -27,5 +27,8 @@ AutoMark.lua
 Marks.lua
 Pull.lua
 Regroup.lua
+SoftRes.lua
 Loot.lua
+Rolls.lua
+LootWindow.lua
 Options.lua

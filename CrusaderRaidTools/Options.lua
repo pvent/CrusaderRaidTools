@@ -13,6 +13,8 @@ local function changed()
     ns.marks.RefreshBar()
     ns.RefreshBuffs()
     ns.RefreshBars()
+    ns.ApplyLootWindow()
+    ns.LootChanged()
     if ns.minimapButton then ns.minimapButton:SetShown(ns.set.minimap) end
 end
 
@@ -412,10 +414,8 @@ local function raidPage(p)
     toggle(p, 0, -132, "Open on a ready check", "readyCheck")
     toggle(p, 225, -132, "Include weapon oils", "trackOils")
 
-    heading(p, -166, "Loot and combat log")
-    toggle(p, 0, -186, "Save epic loot in raids", "lootLog")
-    toggle(p, 225, -186, "Best for whom, on item tooltips", "lootTooltip")
-    toggle(p, 0, -208, "Start the combat log in instances", "autoCombatLog")
+    heading(p, -166, "Combat log")
+    toggle(p, 0, -186, "Start the combat log in instances", "autoCombatLog")
 
     heading(p, -242, "Marks")
     picker(p, 0, -262, "Key for pointing at mobs", "markKey", function() return { { "ALT", "Alt" }, { "CTRL", "Ctrl" }, { "SHIFT", "Shift" } } end)
@@ -427,6 +427,52 @@ local function raidPage(p)
     ns.TextButton(p, "Disband", 200, function() ns.Disband() end):SetPoint("TOPLEFT", 0, -332)
     ns.TextButton(p, "Reinvite", 200, function() ns.Reinvite() end):SetPoint("TOPLEFT", 225, -332)
     hint(p, -362, "Disband saves the raid, asks once more and removes everyone. Reinvite brings the same players back into their groups.")
+end
+
+local function choices(...)
+    local out = {}
+    for i, v in ipairs({ ... }) do out[i] = { v, tostring(v) } end
+    return function() return out end
+end
+
+local function lootWindowPage(p)
+    heading(p, 0, "Loot window")
+    toggle(p, 0, -20, "Use this addon's loot window", "lootWindow")
+    toggle(p, 225, -20, "Post boss loot when I open it", "lootAnnounce")
+    slider(p, 0, -50, "Scale", "lootScale", 0.6, 1.6, 0.05, true)
+    field(p, 225, -50, "Who disenchants (master looter button)", function() return ns.set.lootDE end, function(v) ns.set.lootDE = v end)
+    hint(p, -92, "The window opens at the mouse if the game option for that is on; otherwise drag it by its title. Switch it off if another addon shows the loot.")
+    heading(p, -140, "History")
+    toggle(p, 0, -160, "Save epic loot in raids", "lootLog")
+    toggle(p, 225, -160, "Best for whom, on item tooltips", "lootTooltip")
+    toggle(p, 0, -184, "Follow items I trade away", "lootTrade")
+    toggle(p, 225, -184, "Count from zero after each raid", "rollReset")
+    ns.TextButton(p, "Start fresh now", 200, function() ns.ResetNight() end):SetPoint("TOPLEFT", 0, -214)
+    ns.TextButton(p, "Resume the last raid", 200, function() ns.ResumeNight() end):SetPoint("TOPLEFT", 225, -214)
+    hint(p, -244, "A raid is over when you have left the group for 10 seconds. After Disband and Reinvite it continues by itself; "
+        .. "after any other break press Resume. The history itself is never cleared.")
+end
+
+local function rollPage(p)
+    heading(p, 0, "Rolling")
+    slider(p, 0, -20, "Seconds to roll", "rollSeconds", 5, 120, 5)
+    picker(p, 225, -20, "Who can start a roll", "rollWho", function() return { { "ml", "Master looter" }, { "assist", "Leader and assistants" } } end)
+    picker(p, 0, -64, "Main spec dice", "rollMS", choices(100, 1000))
+    picker(p, 225, -64, "Off-spec dice", "rollOS", choices(99, 98, 50))
+    toggle(p, 0, -110, "Allow off-spec rolls", "rollAllowOS")
+    toggle(p, 225, -110, "Roll ties again by itself", "rollTies")
+    toggle(p, 0, -132, "Announce as raid warning", "rollWarning")
+    toggle(p, 225, -132, "Count down 3, 2, 1", "rollCount")
+    toggle(p, 0, -154, "Roll window when others start one", "rollPopup")
+    heading(p, -188, "Items won earlier this raid")
+    toggle(p, 0, -208, "Fewer main wins go first", "rollPlusMS")
+    toggle(p, 225, -208, "Fewer off-spec wins go first", "rollPlusOS")
+    toggle(p, 0, -230, "Reserved items count as main wins", "rollCountSR")
+    hint(p, -254, "What everybody won is always shown next to the rolls. These options decide whether it also changes who wins: "
+        .. "+1 for main spec, and the same separately among off-spec rolls. Reserved rolls are never affected.")
+    heading(p, -306, "Loot council")
+    toggle(p, 0, -326, "Leader and assistants can vote", "rollCouncil")
+    hint(p, -350, "They see the same window with a Vote button if they have this addon. Votes are advice: the game only lets the master looter give the item.")
 end
 
 local STYLES = { { "text", "Full text" }, { "short", "Single letter" }, { "icon", "Icons" } }
@@ -486,7 +532,7 @@ local function menuPage(p)
         down:SetPoint("TOPLEFT", 356, y)
         down:SetShown(i < #ns.PAGES)
     end
-    label(0, -462, "Empty a field to get the standard text back. Drag the bar to move it.")
+    label(0, -222 - #ns.PAGES * 24, "Empty a field to get the standard text back. Drag the bar to move it.")
 end
 
 ---------------------------------------------------------------- window
@@ -498,6 +544,7 @@ local TABS = {
     { key = "buffs", label = "Buffs", width = 46, { "Buffs shown", buffChoice }, { "Look", looksPage("buff") }, { "Behaviour", buffBehaviour } },
     { key = "invites", label = "Invites", width = 50, { "Invites", groupPage } },
     { key = "raid", label = "Raid", width = 42, { "Raid", raidPage } },
+    { key = "loot", label = "Loot", width = 42, { "Rolls", rollPage }, { "Loot window", lootWindowPage } },
     { key = "menu", label = "Menu & bars", width = 78, { "Menu", menuPage } },
 }
 local current = 1
@@ -519,7 +566,7 @@ local function selectTab(index, sub)
 end
 
 local function create()
-    win = ns.Window("CrusaderRaidToolsOptions", "Options", 480, 576)
+    win = ns.Window("CrusaderRaidToolsOptions", "Options", 530, 600)
     local x = 20
     for i, tab in ipairs(TABS) do
         tabs[i] = ns.TextButton(win, tab.label, tab.width, function() selectTab(i) end)
