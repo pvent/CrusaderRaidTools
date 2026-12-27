@@ -465,6 +465,14 @@ local function lootWindowPage(p)
     toggle(p, 225, -386, "Loot history (delete entry)", "lootConfirmDelete")
 end
 
+local function masterPage(p)
+    heading(p, 0, "Inside raid instances")
+    toggle(p, 0, -20, "Set master loot by itself", "lootAutoML")
+    field(p, 0, -50, "Master looter (empty: you)", function() return ns.set.lootML end, function(v) ns.set.lootML = v end)
+    picker(p, 225, -50, "Hand out items from", "lootThreshold", function() return { { 0, "Leave as it is" }, { 2, "Uncommon" }, { 3, "Rare" }, { 4, "Epic" } } end)
+    hint(p, -96, "Works for the raid leader, once when you enter each raid. If master loot is already on, or you change it later, it is left alone.")
+end
+
 local function rollPage(p)
     heading(p, 0, "Rolling")
     slider(p, 0, -20, "Seconds to roll", "rollSeconds", 5, 120, 5)
@@ -556,7 +564,7 @@ local TABS = {
     { key = "buffs", label = "Buffs", width = 46, { "Buffs shown", buffChoice }, { "Look", looksPage("buff") }, { "Behaviour", buffBehaviour } },
     { key = "invites", label = "Invites", width = 50, { "Invites", groupPage } },
     { key = "raid", label = "Raid", width = 42, { "Raid", raidPage } },
-    { key = "loot", label = "Loot", width = 42, { "Rolls", rollPage }, { "Loot window", lootWindowPage } },
+    { key = "loot", label = "Loot", width = 42, { "Rolls", rollPage }, { "Loot window", lootWindowPage }, { "Master loot", masterPage } },
     { key = "menu", label = "Menu & bars", width = 78, { "Menu", menuPage } },
 }
 local current = 1

@@ -596,6 +596,44 @@ ns.OnMessage("L", function(m, rest)
     end
 end)
 
+---------------------------------------------------------------- master loot inside raids
+
+-- Once per raid instance and night, so a change by hand stays. Kept in ns.db.night.ml, also over a /reload.
+local ML_TRIES, ML_WAIT = 4, 3
+local ml = { tries = 0, at = -100 }
+ns.Every(function()
+    if not ns.set.lootAutoML or not IsInRaid() or not UnitIsGroupLeader("player") or InCombatLockdown() then return end
+    if ns.Disbanding() or ns.db.regroup.till then return end -- Reinvite restores the loot itself
+    local inside, kind = IsInInstance()
+    if not inside or kind ~= "raid" or GetTime() - ml.at < ML_WAIT then return end
+    local night = ns.db.night
+    local key = select(8, GetInstanceInfo()) .. ":" .. (night.id or 0)
+    night.ml = night.ml or {}
+    if night.ml[key] then return end
+    if ml.key ~= key then ml = { key = key, tries = 0, at = -100 } end
+    local function done(text)
+        night.ml[key], ml = true, { tries = 0, at = -100 }
+        if text then ns.Say(text) end
+    end
+    local master, want = GetLootMethod() == "master", ns.set.lootThreshold
+    if master and not ml.who then done() return end -- somebody chose it already
+    if master and (want == 0 or GetLootThreshold() == want) then done("Master loot is on, " .. ml.who .. " hands out the items.") return end
+    if ml.tries >= ML_TRIES then done("Could not set master loot, please set it by hand.") return end
+    if not master then
+        local m = ns.set.lootML == "" and ns.FindMember(me()) or ns.FindMember(ns.set.lootML)
+        if not m then
+            if not ml.told then ns.Say("Master loot waits for " .. ns.set.lootML .. " to join (Options -> Loot -> Master loot).") end
+            ml.told = true
+            return
+        end
+        ml.who = m.name
+        SetLootMethod("master", m.name)
+    else -- setting the method can reset the quality, so that comes second
+        SetLootThreshold(want)
+    end
+    ml.tries, ml.at = ml.tries + 1, GetTime()
+end)
+
 ---------------------------------------------------------------- commands
 
 -- /crt roll [item], also "2x [item]". Without an item the running roll comes back.

@@ -177,6 +177,8 @@ Trades between two other players are not visible to addons, so change those by h
 4. Press **Give** twice (or once if confirmation is off in Options -> Loot -> Loot window). Click the type first if it should be another one. If the item is not in the open loot window the button says
    **Record**: it only writes the new owner into the history, and you trade the item yourself.
 
+- **Master loot by itself (off by default).** In Options -> Loot -> Master loot the raid leader can have it set on entering a raid instance,
+  for himself or a named player, with the lowest quality to hand out. It happens once per raid, so changes by hand stay.
 - **Bank and disenchant.** Enter the characters in Options -> Loot -> Loot window. As master looter you then get **Bank** and **DE** on
   every item in the loot window, and both buttons in the distribution window. Press twice to give it, no roll needed. The buttons only
   show while that character is in the group, and these items never count as a win.

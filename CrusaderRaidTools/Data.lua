@@ -107,7 +107,7 @@ ns.DEFAULTS = {
     inviteGuildOnly = true, inviteRank = 3, autoAssist = false, assistRank = 1, assistNames = "",
     auditContent = "AUTO", auditEveryone = false,
     pullAnnounce = "self", lootLog = true, lootTooltip = true, lootTrade = true,
-    lootWindow = true, lootAnnounce = false, lootScale = 1, lootDE = "", lootBank = "", lootConfirmLoot = true, lootConfirmDist = true, lootConfirmDelete = true,
+    lootWindow = true, lootAnnounce = false, lootScale = 1, lootDE = "", lootBank = "", lootAutoML = false, lootML = "", lootThreshold = 0, lootConfirmLoot = true, lootConfirmDist = true, lootConfirmDelete = true,
     rollSeconds = 20, rollMS = 100, rollOS = 99, rollAllowOS = true, rollPlusMS = false, rollPlusOS = false, rollCountSR = false, rollTies = true,
     rollCount = true, rollWarning = true, rollPopup = true, rollWho = "ml", rollCouncil = false, rollReset = true,
     markKeep = false, markHover = false, markPacks = false, markSweep = true, markSlave = false, markBar = true, markWhere = "group", markBarOpen = false, markKey = "ALT", markOrder = "skull, cross, moon, square, triangle, diamond, circle, star",
