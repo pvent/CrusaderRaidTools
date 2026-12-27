@@ -713,7 +713,7 @@ local function rowClick(row, button)
     local e = row.entry
     if not e then return end
     if button == "RightButton" then
-        if armed == e then
+        if not ns.set.lootConfirmDelete or armed == e then
             for i, other in ipairs(ns.db.loot) do if other == e then table.remove(ns.db.loot, i) break end end
             armed = nil
             ns.LootChanged()
@@ -739,7 +739,7 @@ local function rowTooltip(row)
     if e.by then GameTooltip:AddLine("Given by " .. e.by, 0.4, 0.75, 0.95) end
     if e.free then GameTooltip:AddLine("Does not count as a win", 0.4, 0.75, 0.95) end
     GameTooltip:AddLine("Click: who gains most. Shift-click: link in chat.", 0.6, 0.6, 0.6)
-    GameTooltip:AddLine("Right-click twice: delete this entry.", 0.6, 0.6, 0.6)
+    GameTooltip:AddLine(ns.set.lootConfirmDelete and "Right-click twice: delete this entry." or "Right-click: delete this entry.", 0.6, 0.6, 0.6)
     GameTooltip:Show()
 end
 

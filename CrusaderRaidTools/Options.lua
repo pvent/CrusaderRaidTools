@@ -453,6 +453,16 @@ local function lootWindowPage(p)
     ns.TextButton(p, "Resume the last raid", 200, function() ns.ResumeNight() end):SetPoint("TOPLEFT", 225, -260)
     hint(p, -290, "A raid is over when you have left the group for 10 seconds. After Disband and Reinvite it continues by itself; "
         .. "after any other break press Resume. The history itself is never cleared.")
+    heading(p, -342, "Confirm with a second click")
+    checkbox(p, 0, -362, "All windows",
+        function() return ns.set.lootConfirmLoot and ns.set.lootConfirmDist and ns.set.lootConfirmDelete end,
+        function(v)
+            ns.set.lootConfirmLoot, ns.set.lootConfirmDist, ns.set.lootConfirmDelete = v, v, v
+            ns.RefreshOptions()
+        end)
+    toggle(p, 225, -362, "Loot window (DE / Bank)", "lootConfirmLoot")
+    toggle(p, 0, -386, "Distribution (Give / DE / Bank)", "lootConfirmDist")
+    toggle(p, 225, -386, "Loot history (delete entry)", "lootConfirmDelete")
 end
 
 local function rollPage(p)

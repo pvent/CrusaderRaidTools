@@ -174,7 +174,7 @@ Trades between two other players are not visible to addons, so change those by h
 2. As master looter, click an item in the loot window. The window next to it lists the group: reserves first, then who gains most.
 3. **Roll** (main 1-100, off-spec 1-99) or **Reserved roll**. If there are enough copies for all who reserved it, no roll is needed.
    Ties are rolled again by themselves.
-4. Press **Give** twice. Click the type first if it should be another one. If the item is not in the open loot window the button says
+4. Press **Give** twice (or once if confirmation is off in Options -> Loot -> Loot window). Click the type first if it should be another one. If the item is not in the open loot window the button says
    **Record**: it only writes the new owner into the history, and you trade the item yourself.
 
 - **Bank and disenchant.** Enter the characters in Options -> Loot -> Loot window. As master looter you then get **Bank** and **DE** on
