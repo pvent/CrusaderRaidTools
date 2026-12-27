@@ -297,10 +297,7 @@ end
 local function visible()
     local s = ns.set
     if ns.testMode then return true end
-    if not s.shown then return false end
-    if s.visibility == "group" then return groupChannel() ~= nil end
-    if s.visibility == "raid" then return IsInRaid() and true or false end
-    return true
+    return ns.PanelOn("tracker")
 end
 
 function ns.RefreshTracker()
@@ -312,6 +309,8 @@ function ns.RefreshTracker()
     tracker:SetScale(s.scale)
     tracker.bg:SetVertexColor(0.04, 0.05, 0.07, s.bgAlpha)
     tracker.header:SetShown(s.showTitle)
+    tracker.buffs:SetShown(s.width >= 160)
+    tracker.info:SetPoint("RIGHT", s.width >= 160 and tracker.buffs or tracker.ready, "LEFT", -4, 0)
     local done, total = ns.TalentProgress()
     tracker.info:SetText(ns.testMode and "TEST" or done < total and string.format("Talents |cffffffff%d/%d|r", done, total) or "")
 
@@ -369,12 +368,16 @@ function ns.CreateTracker()
     local fill = ns.Fill(h, "BACKGROUND", 0.06, 0.07, 0.09, 1)
     fill:SetAllPoints()
     -- Buttons keep their size; the text only gets the room that is left, so nothing overlaps.
-    local gear = ns.TextButton(h, "Options", 54, function() ns.ToggleOptions() end)
+    local gear = ns.TextButton(h, "Options", 48, function() ns.ToggleOptions() end)
     gear:SetPoint("RIGHT", -2, 0)
     gear:SetHeight(18)
-    local ready = ns.TextButton(h, "Check", 46, function() ns.ShowReadiness() end)
+    local ready = ns.TextButton(h, "Check", 40, function() ns.ShowReadiness() end)
     ready:SetPoint("RIGHT", gear, "LEFT", -3, 0)
     ready:SetHeight(18)
+    tracker.ready = ready
+    tracker.buffs = ns.TextButton(h, "Buffs", 38, function() ns.TogglePanel("buffs") end)
+    tracker.buffs:SetPoint("RIGHT", ready, "LEFT", -3, 0)
+    tracker.buffs:SetHeight(18)
     tracker.info = ns.Text(h, 11)
     tracker.info:SetPoint("LEFT", 6, 0)
     tracker.info:SetPoint("RIGHT", ready, "LEFT", -4, 0)
@@ -422,8 +425,7 @@ function ns.CreateMinimapButton()
         if button == "RightButton" then
             ns.ToggleHub()
         else
-            ns.set.shown = not ns.set.shown
-            ns.RefreshTracker()
+            ns.TogglePanel("tracker")
         end
     end)
     b:SetScript("OnEnter", function()

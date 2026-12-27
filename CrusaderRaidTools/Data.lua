@@ -69,6 +69,17 @@ ns.RAID_BUFFS = {
     { key = "bless", label = "Paladin blessing", provider = "PALADIN",
       ids = { 20217, 25898, 19740, 25782, 19742, 25894, 1038, 25895, 20911, 25899, 19977, 25890 } },
 }
+-- Not everybody wants these, so they are off until chosen in the My buffs list, and never count in the raid check.
+-- tanks: only offered for tanks. against: cannot be on the same player. except: potions with the same buff name.
+ns.EXTRA_BUFFS = {
+    { key = "shadow", label = "Shadow Protection", provider = "PRIEST", ids = { 976, 27683 }, except = { 7242, 17548, 28537 } },
+    { key = "thorns", label = "Thorns", provider = "DRUID", ids = { 467 }, tanks = true },
+    { key = "amplify", label = "Amplify Magic", provider = "MAGE", ids = { 1008 }, against = "dampen" },
+    { key = "dampen", label = "Dampen Magic", provider = "MAGE", ids = { 604 }, against = "amplify" },
+    { key = "breath", label = "Unending Breath", provider = "WARLOCK", ids = { 5697 } },
+    { key = "wbreath", label = "Water Breathing", provider = "SHAMAN", ids = { 131 } },
+    { key = "wwalk", label = "Water Walking", provider = "SHAMAN", ids = { 546 } },
+}
 ns.NO_MANA = { WARRIOR = true, ROGUE = true }
 
 ns.DEFAULTS = {
@@ -79,14 +90,14 @@ ns.DEFAULTS = {
     showTitle = true, groupHeaders = false, growUp = false, classNames = true, showBars = true,
     showUnknown = false, hideReady = false, hideOffline = false, readyFirst = true,
     readyText = "Ready", announceCasts = "off", readyCheck = true, autoCombatLog = true, showTargets = true, trackOils = true, onlyMine = false, minimap = true, minimapAngle = 210,
-    buffList = true, ccBreaks = "self",
+    buffList = true, buffWhere = "group", ccBreaks = "self",
     autoInvite = false, inviteWords = "inv, invite",
     inviteWhisper = true, inviteGuild = true, inviteOfficer = false, inviteSay = false, inviteChannels = "",
     inviteGuildOnly = true, inviteRank = 3, autoAssist = false, assistRank = 1, assistNames = "",
     auditContent = "AUTO", auditEveryone = false,
     pullAnnounce = "self", lootLog = true, lootTooltip = true,
-    markKeep = false, markHover = false, markPacks = false, markKey = "ALT", markOrder = "skull, cross, moon, square, triangle, diamond, circle, star",
-    barShown = true, barLocked = false, barStyle = "text", barLayout = "row", barSize = 26, barBgAlpha = 0.5,
+    markKeep = false, markHover = false, markPacks = false, markSweep = true, markSlave = false, markBar = true, markWhere = "group", markBarOpen = false, markKey = "ALT", markOrder = "skull, cross, moon, square, triangle, diamond, circle, star",
+    barShown = true, barWhere = "always", barLocked = false, barStyle = "text", barLayout = "row", barSize = 26, barBgAlpha = 0.5,
     menuStyle = "text", lastPage = "audit",
 }
 

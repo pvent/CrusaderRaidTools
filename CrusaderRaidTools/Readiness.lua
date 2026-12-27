@@ -20,6 +20,10 @@ local function buildSets()
     sets = { food = make(ns.FOOD), flask = make(ns.FLASKS), battle = make(ns.BATTLE), guardian = make(ns.GUARDIAN) }
     sets.food["Well Fed"] = true
     for _, buff in ipairs(ns.RAID_BUFFS) do sets[buff.key] = make(buff.ids) end
+    for _, buff in ipairs(ns.EXTRA_BUFFS) do
+        sets[buff.key] = make(buff.ids)
+        for _, id in ipairs(buff.except or {}) do sets[buff.key][id] = false end
+    end
     blessingOf, blessingIcon = {}, {}
     for slot, ids in ipairs(ns.BLESSINGS) do
         for key in pairs(make(ids)) do blessingOf[key] = slot end
@@ -60,7 +64,7 @@ local function checkMember(m, expected)
             r.myBless, r.myBlessLeft = slot, expires and expires > 0 and expires - GetTime() or nil
         end
         for key, set in pairs(sets) do
-            if set[id] or set[name] then
+            if set[id] or set[id] == nil and set[name] then
                 found[key] = true
                 local col = (key == "battle" or key == "guardian") and "flask" or key
                 r.icon[col] = r.icon[col] or icon
@@ -84,6 +88,7 @@ local function checkMember(m, expected)
             r[buff.key] = "missing"
         end
     end
+    for _, buff in ipairs(ns.EXTRA_BUFFS) do r[buff.key] = found[buff.key] and "ok" or "missing" end
     -- One blessing per paladin is the most a player can have.
     r.blessMax = math.min(expected.paladins, #ns.BLESSINGS)
     if r.bless == "ok" and r.blessCount < r.blessMax then r.bless = "partial" end

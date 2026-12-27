@@ -30,6 +30,10 @@ function ns.OnPullEnd(fn) pullEndHooks[#pullEndHooks + 1] = fn end
 local commands = {}
 function ns.Command(name, fn) commands[name] = fn end
 
+-- Addon messages "KIND~own guid~rest" of other files: fn(roster entry of the sender, rest).
+local messages = {}
+function ns.OnMessage(kind, fn) messages[kind] = fn end
+
 function ns.Say(text)
     DEFAULT_CHAT_FRAME:AddMessage("|cff4fc3f7CrusaderRaidTools|r " .. text)
 end
@@ -98,7 +102,7 @@ end
 local function initDB()
     if type(CrusaderRaidToolsDB) ~= "table" then CrusaderRaidToolsDB = {} end
     local db = CrusaderRaidToolsDB
-    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "regroup", "barButtons", "pages", "packs", "settings", "enabled", "order", "pos" }) do
+    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "regroup", "barButtons", "pages", "packs", "settings", "enabled", "order", "pos" }) do
         if type(db[field]) ~= "table" then db[field] = {} end
     end
     -- Up to 2.4 the invite keywords were separated by spaces.
@@ -410,6 +414,8 @@ local function send(msg)
     if channel() and #queue < 200 then queue[#queue + 1] = msg end
 end
 
+ns.Send = send
+
 local function flushQueue()
     local ch = channel()
     if not ch then wipe(queue) return end
@@ -497,6 +503,10 @@ local function onAddonMessage(msg, sender)
     local m = guid and ns.byGuid[guid]
     if not m then return end
     local fromOwner = m.name == sender
+    if messages[kind] then
+        if fromOwner then messages[kind](m, rest) end
+        return
+    end
     if kind == "K" and fromOwner then
         for key, flag in rest:gmatch("(%u+)([01])") do
             local sp = ns.byKey[key]
@@ -754,6 +764,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.CreateTracker()
     ns.CreateMinimapButton()
     ns.CreateBar()
+    ns.CreateMarkBar()
     for name in pairs(handlers) do pcall(frame.RegisterEvent, frame, name) end
     for name in pairs(extra) do pcall(frame.RegisterEvent, frame, name) end
     frame:SetScript("OnUpdate", onUpdate)
@@ -763,7 +774,7 @@ end)
 ---------------------------------------------------------------- commands
 
 for name, fn in pairs({
-    show = function() ns.set.shown = not ns.set.shown end,
+    show = function() ns.TogglePanel("tracker") end,
     lock = function()
         ns.set.locked = not ns.set.locked
         ns.Say(ns.set.locked and "Tracker locked." or "Tracker unlocked.")
@@ -776,9 +787,7 @@ for name, fn in pairs({
         if arg == "raid" then ns.PostReadiness() else ns.ShowReadiness() end
     end,
     buffs = function()
-        ns.set.buffList = not ns.set.buffList
-        ns.Say(ns.set.buffList and "Buff list on. It appears out of combat when someone in your group needs a buff you can cast." or "Buff list off.")
-        ns.RefreshBuffs()
+        ns.TogglePanel("buffs")
     end,
     cc = function() ns.ShowBreaks() end,
     unknown = function()
@@ -829,8 +838,8 @@ for name, fn in pairs({
     end,
     help = function()
         ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list] | buffs | cc | unknown | invite | import | words | log | history | sync | clear | reset")
-        ns.Say("Raid leading: /crt assign | marks [packs, post] | loot | pulled [raid] | disband | reinvite")
-        ns.Say("Window: /crt menu | bar [text, short, icon, lock]")
+        ns.Say("Raid leading: /crt assign | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite")
+        ns.Say("Window: /crt menu | bar [text, short, icon, lock] | bars [all]")
     end,
 }) do commands[name] = fn end
 

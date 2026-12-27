@@ -223,6 +223,8 @@ local function roleKind(m, content)
     return HEALER[m.class] and "heal" or nil
 end
 
+function ns.IsTank(m) return roleKind(m, (ns.AuditContent())) == "tank" end
+
 local function sorted(list, order)
     table.sort(list, function(a, b)
         local x, y = order(a), order(b)
