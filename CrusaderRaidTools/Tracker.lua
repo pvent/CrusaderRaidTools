@@ -31,6 +31,8 @@ function ns.MediaNames(list, kind)
     return names
 end
 
+ns.MediaPath = lookup
+
 function ns.Fill(parent, layer, r, g, b, a)
     local t = parent:CreateTexture(nil, layer)
     t:SetTexture(WHITE)
@@ -368,7 +370,7 @@ function ns.CreateTracker()
     local fill = ns.Fill(h, "BACKGROUND", 0.06, 0.07, 0.09, 1)
     fill:SetAllPoints()
     -- Buttons keep their size; the text only gets the room that is left, so nothing overlaps.
-    local gear = ns.TextButton(h, "Options", 48, function() ns.ToggleOptions() end)
+    local gear = ns.TextButton(h, "Options", 48, function() ns.OpenOptions("cooldowns") end)
     gear:SetPoint("RIGHT", -2, 0)
     gear:SetHeight(18)
     local ready = ns.TextButton(h, "Check", 40, function() ns.ShowReadiness() end)
@@ -431,7 +433,7 @@ function ns.CreateMinimapButton()
     b:SetScript("OnEnter", function()
         GameTooltip:SetOwner(b, "ANCHOR_LEFT")
         GameTooltip:AddLine("CrusaderRaidTools")
-        GameTooltip:AddLine("Click: show or hide the tracker", 1, 1, 1)
+        GameTooltip:AddLine("Click: show or hide the cooldowns", 1, 1, 1)
         GameTooltip:AddLine("Right-click: open the window", 1, 1, 1)
         GameTooltip:Show()
     end)

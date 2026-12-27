@@ -21,15 +21,20 @@ the log parser does not need it.
   for a class with the mouse wheel. The icons at the top choose which of your buffs are listed, with optional ones that are
   off at first: Shadow Protection, Thorns (tanks only), Amplify or Dampen Magic, Unending Breath, Water Breathing and
   Water Walking. The **Buffs** button on the tracker opens the list at any time out of combat. It hides in combat, because the game does not allow click-casting changes then.
+  A paladin with blessing assignments only sees those (see Blessings below).
+- **Mana:** a window with the mana of your healers, lowest first, with the average in its title and an icon for Innervate and
+  drinking. **Edit** chooses who is watched: healers, mages, shadow priests, balance druids and others by group, and
+  always or never for single players. Shift-click a row to tell the group, shift-right-click to stop watching that player.
+- **Blessings:** which paladin gives which class what, shared with PallyPower in both directions, with a test of all addons.
 - **Crowd control breaks:** who broke a Polymorph, Shackle, Trap, Sap and so on, and with what (`/crt cc`).
   The server does not log this, so it is the last hit before the control ended; simultaneous hits show both names.
 - **Prep audit:** how well everybody's gear, enchants and gems fit the raid you are doing (see below).
 - **Boss assignments:** tanks, healers, interrupts, Misdirection and boss-specific jobs for every raid boss, posted to
   the raid or whispered to each player. **Suggest** fills the standard jobs from the roles in the prep audit.
-- **One window** with a menu on the left: Audit, Check, Assign, Marks, Loot, Invites, Breaks and Options are pages of it.
+- **One window** with a menu on the left: Audit, Check, Assign, Blessings, Marks, Loot, Invites, Breaks and Options are pages of it.
   A small **quick bar** on the screen opens any page directly. Menu and bar can show full text, a letter or icons;
-  text, letters, order and which buttons are on the bar are set in Options -> Menu.
-- **Bars:** the Bars button on the quick bar turns the tracker, My buffs, the marks bar and the quick bar on or off, and sets where
+  text, letters, order and which buttons are on the bar are set in Options -> Menu & bars.
+- **Bars:** the Bars button on the quick bar turns the cooldowns, Mana, My buffs, the marks bar and the quick bar on or off, and sets where
   each one shows: always, in any group, in a raid group, inside raids, inside dungeons, both, in the open world or never.
   Right-click it for all on or off.
 - **Raid marks:** fixed marks on players, the next mark of your kill order on mobs you point at, and automatic
@@ -44,8 +49,9 @@ the log parser does not need it.
 - **Sync** between everyone who runs the addon, so late joiners get running cooldowns.
 - **Boss pull history** of who was missing consumables or buffs, with kill or wipe and the length.
 - **Unrecognised buffs:** at a boss pull, long buffs on players who seem to lack food or a flask are saved, so missing IDs can be added (`/crt unknown`).
-- **Auto combat log:** automatically turns on `/combatlog` when you enter a raid or dungeon (toggleable in Options -> Behaviour).
-- Options for size, font, texture, colours, order and visibility. Test mode shows made-up players.
+- **Auto combat log:** automatically turns on `/combatlog` when you enter a raid or dungeon (Options -> Raid).
+- **Options:** Cooldowns, Mana and Buffs have the same pages: what is listed, Look (size, font, colours) and Behaviour
+  (on or off, where it shows, lock). Test mode shows made-up players.
 
 ## Commands
 
@@ -56,6 +62,8 @@ the log parser does not need it.
 | `/crt check`, `/crt check raid` | Raid check window, or post it to the group |
 | `/crt log`, `/crt history` | Recent tracked casts, saved boss pulls |
 | `/crt buffs` | Open or close the My buffs list |
+| `/crt mana`, `/crt mana edit`, `/crt mana post` | Open or close the mana window, choose who is watched, post it |
+| `/crt bless`, `/crt bless test`, `/crt bless post` | Blessing assignments, test all addons, post them |
 | `/crt cc` | Crowd control breaks |
 | `/crt unknown` | Buffs that may be unlisted food, flasks or elixirs |
 | `/crt invite` | Invite online guild members of the chosen rank (asks once more) |
@@ -120,6 +128,28 @@ distance can be taken for one; sweep over the right one. In a fight only mobs in
 
 **Marks bar:** a small bar in groups with Re-mark pack, Clear all, automatic on or off, and take over or slave mode.
 `/crt marks remark`, `clear`, `take` and `slave` do the same, for macros.
+
+## Blessings
+
+`/crt bless`. Columns are the paladins, rows the classes. Click or right-click a cell to change it; click a class to give one
+of its players something else. The leader and assistants can change everybody, others only themselves. **Suggest** gives every class
+its best blessings without doubles. Changes are only possible out of combat.
+
+**With PallyPower.** If it is installed on your computer, this page shows and changes PallyPower's own assignments. If not, the addon
+sends and reads PallyPower's messages itself, so other paladins see you in their PallyPower. It only uses messages that the old
+version (2.4.3 client) and the new one (2.5.3) both understand. Auras are left to PallyPower. For messages to reach
+the other client, the server has to pass addon messages between them.
+
+**Test all addons** asks the addon of every paladin which blessings it has, and compares the answers with this page:
+
+- **OK:** that paladin has the same assignments.
+- **Differs:** hover the name to see what is wrong. **Send differences again** repeats only those.
+- **No answer:** no PallyPower and not this addon, or the message did not arrive.
+
+It also says whether others with this addon see the same. Old versions answer only once in 15 seconds, so wait between two tests.
+
+My buffs then lists only the blessings assigned to you (Options -> Buffs). A blessing for a single player is always cast
+as the single version, so it does not replace the one of the whole class. The mouse wheel changes the assignment.
 
 ## Loot
 

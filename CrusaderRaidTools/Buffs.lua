@@ -2,7 +2,7 @@
 -- Casting needs secure buttons, which the game locks in combat, so the list hides during fights.
 local _, ns = ...
 
-local ROW, WIDTH, MAX_ROWS, SOON = 20, 170, 15, 180
+local NEXT_ROW = 26
 
 local list, nextButton
 local rows = {}
@@ -26,6 +26,7 @@ local function classBuffs()
     end
     return out
 end
+ns.ClassBuffs = classBuffs
 function ns.HasOwnBuffs() return #classBuffs() > 0 end
 
 local function canCast(buff)
@@ -38,6 +39,12 @@ local function wanted(c)
     local own = ns.db.buffOn[c.buff.key]
     if own == nil then return not c.extra end
     return own
+end
+
+ns.BuffWanted = wanted
+function ns.WantBuff(c, on)
+    ns.db.buffOn[c.buff.key] = on
+    if on and c.buff.against then ns.db.buffOn[c.buff.against] = false end
 end
 
 ---------------------------------------------------------------- which blessing
@@ -53,6 +60,12 @@ local function pickBlessing(r)
 end
 
 local function changeBlessing(class, delta)
+    local P = ns.pally
+    if P.For({ class = class, name = "" }) ~= nil then -- assigned, so change the assignment everybody sees
+        local me, c = ns.ShortName(UnitName("player")), P.CLASS_ID[class]
+        P.Set(me, c, P.Next(me, P.Get(me, c), delta))
+        return
+    end
     local slot = ns.db.blessFor[class] or (ns.BLESSING_ORDER[class] or ns.BLESSING_ORDER.DEFAULT)[1]
     for _ = 1, #ns.BLESSINGS do
         slot = (slot - 1 + delta) % #ns.BLESSINGS + 1
@@ -65,12 +78,14 @@ end
 
 -- { m, single, group, icon, left, near } for every buff of ours that is missing or about to run out.
 function ns.MyMissingBuffs()
-    local out = {}
+    local out, soon = {}, ns.set.buffSoon * 60
     local function add(r, ids, left)
         local single, group = mine(ids[1]), ids[2] and mine(ids[2])
         if not single then return end
+        local near = IsSpellInRange(single, r.m.unit) == 1
+        if ns.set.buffHideFar and not near then return end
         out[#out + 1] = { m = r.m, single = single, group = group or single, left = left,
-            icon = select(3, GetSpellInfo(ids[1])), near = IsSpellInRange(single, r.m.unit) == 1 }
+            icon = select(3, GetSpellInfo(ids[1])), near = near }
     end
     local buffs = {}
     for _, c in ipairs(classBuffs()) do if wanted(c) then buffs[#buffs + 1] = c.buff end end
@@ -82,9 +97,18 @@ function ns.MyMissingBuffs()
                 if state and (not buff.tanks or ns.IsTank(r.m)) then
                     if buff.key ~= "bless" then
                         local left = r.left[buff.key]
-                        if state == "missing" or left and left < SOON then add(r, buff.ids, state ~= "missing" and left or nil) end
+                        if state == "missing" or left and left < soon then add(r, buff.ids, state ~= "missing" and left or nil) end
+                    elseif ns.pally.For(r.m) ~= nil then -- assigned here or in PallyPower
+                        local slot, only = ns.pally.For(r.m)
+                        local ids = slot and ns.BLESSINGS[slot]
+                        if ids and only then ids = { ids[1] } end -- the group version would change the whole class
+                        if ids and r.myBless == slot then
+                            if r.myBlessLeft and r.myBlessLeft < soon then add(r, ids, r.myBlessLeft) end
+                        elseif ids and not r.blessings[slot] then
+                            add(r, ids)
+                        end
                     elseif r.myBless then
-                        if r.myBlessLeft and r.myBlessLeft < SOON then add(r, ns.BLESSINGS[r.myBless], r.myBlessLeft) end
+                        if r.myBlessLeft and r.myBlessLeft < soon then add(r, ns.BLESSINGS[r.myBless], r.myBlessLeft) end
                     elseif r.blessCount < r.blessMax then
                         local slot = pickBlessing(r)
                         if slot then add(r, ns.BLESSINGS[slot]) end
@@ -123,11 +147,10 @@ end
 local function secureButton(name, height)
     local b = CreateFrame("Button", name, list, "SecureActionButtonTemplate")
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:SetSize(WIDTH, height)
+    b:SetHeight(height)
     b.bg = ns.Fill(b, "BACKGROUND", 0.09, 0.11, 0.15, 0.85)
     b.bg:SetAllPoints()
     b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetSize(height, height)
     b.icon:SetPoint("LEFT")
     b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     b.note = ns.Text(b, 10, "RIGHT")
@@ -176,10 +199,9 @@ local function drawIcons()
             b:SetScript("OnLeave", function() GameTooltip:Hide() end)
             b:SetScript("OnClick", function()
                 local c = b.choice
-                local on = not wanted(c)
-                ns.db.buffOn[c.buff.key] = on
-                if on and c.buff.against then ns.db.buffOn[c.buff.against] = false end
+                ns.WantBuff(c, not wanted(c))
                 ns.KeepBuffsOpen()
+                ns.RefreshOptions()
                 b:GetScript("OnEnter")(b)
             end)
         end
@@ -201,7 +223,6 @@ end
 
 local function create()
     list = CreateFrame("Frame", "CrusaderRaidToolsBuffs", UIParent)
-    list:SetWidth(WIDTH + 4)
     list.bg = ns.Fill(list, "BACKGROUND", 0.04, 0.05, 0.07, 0.6)
     list.bg:SetAllPoints()
     local bar = CreateFrame("Frame", nil, list)
@@ -216,9 +237,9 @@ local function create()
     end)
     close:SetHeight(14)
     close:SetPoint("RIGHT", -2, 0)
-    ns.MakeMovable(list, bar, "buffs")
+    ns.MakeMovable(list, bar, "buffs", function() return ns.set.buffLocked end)
     ns.RestorePosition(list, "buffs", "TOPLEFT", 200, -180)
-    nextButton = secureButton("CrusaderRaidToolsBuffNext", 26)
+    nextButton = secureButton("CrusaderRaidToolsBuffNext", NEXT_ROW)
     nextButton:SetPoint("TOPLEFT", 2, -TOP)
     nextButton.bg:SetVertexColor(0.14, 0.3, 0.42, 0.95)
     list:Hide()
@@ -229,10 +250,19 @@ local function draw(b, e, label)
     local c = RAID_CLASS_COLORS[e.m.class] or { r = 1, g = 1, b = 1 }
     b.icon:SetTexture(e.icon)
     b.name:SetText(label .. e.m.name)
-    b.name:SetTextColor(c.r, c.g, c.b)
+    if ns.set.buffClassNames then b.name:SetTextColor(c.r, c.g, c.b) else b.name:SetTextColor(1, 1, 1) end
     b.note:SetText(not e.near and "|cffff6666range|r" or e.left and string.format("|cffffd133%s|r", ns.FormatTime(e.left)) or "")
     b:SetAlpha(e.near and 1 or 0.45)
     b:Show()
+end
+
+local function style(b, height)
+    local s = ns.set
+    b:SetSize(s.buffWidth, height)
+    b.icon:SetSize(height, height)
+    local font, flags = ns.MediaPath(ns.FONTS, "font", s.buffFont), s.buffOutline and "OUTLINE" or ""
+    b.name:SetFont(font, s.buffFontSize, flags)
+    b.note:SetFont(font, math.max(8, s.buffFontSize - 2), flags)
 end
 
 local keepUntil = 0
@@ -255,6 +285,11 @@ function ns.RefreshBuffs()
     end
     if not list then create() end
     drawIcons()
+    local s = ns.set
+    list:SetScale(s.buffScale)
+    list:SetWidth(s.buffWidth + 4)
+    list.bg:SetVertexColor(0.04, 0.05, 0.07, s.buffBgAlpha)
+    style(nextButton, NEXT_ROW)
     local first
     for _, e in ipairs(need) do
         if e.near then first = e break end
@@ -269,17 +304,19 @@ function ns.RefreshBuffs()
         nextButton.icon:SetTexture(nil)
         nextButton:SetAlpha(1)
     end
-    local shown = math.min(#need, MAX_ROWS)
+    local shown = math.min(#need, s.buffMaxRows)
     for i = 1, shown do
         if not rows[i] then
-            rows[i] = secureButton(nil, ROW)
-            rows[i]:SetPoint("TOPLEFT", 2, -TOP - 28 - (i - 1) * (ROW + 1))
+            rows[i] = secureButton(nil, s.buffRowHeight)
         end
+        style(rows[i], s.buffRowHeight)
+        rows[i].bg:SetVertexColor(0.09, 0.11, 0.15, s.buffRowAlpha)
+        rows[i]:SetPoint("TOPLEFT", 2, -TOP - 28 - (i - 1) * (s.buffRowHeight + s.buffSpacing))
         draw(rows[i], need[i], "")
     end
     for i = shown + 1, #rows do setCast(rows[i], nil) rows[i]:Hide() end
     list.title:SetText("|cff4fc3f7My buffs|r  " .. #need .. " missing")
-    list:SetHeight(TOP + 30 + shown * (ROW + 1))
+    list:SetHeight(TOP + 30 + shown * (s.buffRowHeight + s.buffSpacing))
     list:Show()
     -- Positions saved by older versions let the header move. This needs the height set above.
     local pos = ns.db.pos.buffs
