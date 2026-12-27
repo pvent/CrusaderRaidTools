@@ -180,19 +180,36 @@ local function release(guid)
     end
 end
 
--- Marks others have set: on group members and on what they are targeting.
+-- Marks in view right now, [icon] = true: on nameplates, the mouse, the target, group members and their targets.
+-- Marks set by others are recorded too.
 local function lookAround()
-    for _, m in ipairs(ns.roster) do
-        for _, unit in ipairs({ m.unit, m.unit == "player" and "target" or m.unit .. "target" }) do
-            local icon = UnitExists(unit) and not UnitIsDead(unit) and GetRaidTargetIndex(unit)
-            if icon and not used[icon] then used[icon] = { guid = UnitGUID(unit), t = GetTime() } end
-        end
+    local now, screen = GetTime(), {}
+    local function see(unit)
+        local icon = UnitExists(unit) and not UnitIsDead(unit) and GetRaidTargetIndex(unit)
+        if not icon then return end
+        local guid = UnitGUID(unit)
+        if not used[icon] or used[icon].guid ~= guid then used[icon] = { guid = guid, t = now } end
+        used[icon].seen = now
+        screen[icon] = true
     end
+    for i = 1, 40 do see("nameplate" .. i) end
+    see("mouseover")
+    see("target")
+    for _, m in ipairs(ns.roster) do
+        see(m.unit)
+        see(m.unit == "player" and "target" or m.unit .. "target")
+    end
+    return screen
 end
 
-local function nextFree(order)
+-- A mark is taken when it is on a unit in view, or was seen there in the last UNSEEN seconds
+-- (also during a fight, where nothing is released). Marks in view are never moved.
+local function nextFree(order, screen)
+    local now = GetTime()
     for _, icon in ipairs(order) do
-        if not used[icon] and not reserved(icon) then return icon end
+        local u = used[icon]
+        local held = u and (fighting or now - (u.seen or u.t) < UNSEEN)
+        if not screen[icon] and not held and not reserved(icon) then return icon end
     end
 end
 
@@ -217,13 +234,8 @@ local function markMouseover()
     local ok, why = mayMark()
     if not ok then sayOnce(why) return end
     release(guid)
-    lookAround()
-    local order = killOrder()
-    local icon = nextFree(order)
-    if not icon and not fighting then
-        wipe(used)
-        icon = nextFree(order)
-    end
+    local screen = lookAround()
+    local icon = nextFree(killOrder(), screen)
     if not icon then sayOnce("No free mark left in your kill order.") return end
     used[icon] = { guid = guid, t = now }
     SetRaidTarget(unit, icon)
@@ -256,8 +268,7 @@ local function markPackUnit(unit, now_)
     end
     local rule = packRule(UnitName(unit), raid)
     if not rule or not mayMark() then return false end
-    lookAround()
-    local icon = nextFree((parseMarks(rule.marks)))
+    local icon = nextFree((parseMarks(rule.marks)), lookAround())
     if not icon then return false end
     release(guid)
     used[icon] = { guid = guid, t = now, seen = now }
