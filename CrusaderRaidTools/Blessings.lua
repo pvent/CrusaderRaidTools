@@ -72,8 +72,12 @@ local function newRow(i)
     end)
     r.label:SetPoint("TOPLEFT", 10, -TOP - (i - 1) * ROW)
     r.label:SetHeight(ROW - 2)
+    r.icon = r.label:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(ROW - 5, ROW - 5)
+    r.icon:SetPoint("LEFT", 3, 0)
+    r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     r.label.text:ClearAllPoints()
-    r.label.text:SetPoint("LEFT", 5, 0)
+    r.label.text:SetPoint("LEFT", ROW, 0)
     r.label.text:SetPoint("RIGHT", -3, 0)
     r.label.text:SetJustifyH("LEFT")
     for c = 1, COLS do
@@ -133,10 +137,13 @@ function ns.RefreshBlessings()
         local color = RAID_CLASS_COLORS[class] or { r = 1, g = 1, b = 1 }
         r.label.text:SetTextColor(color.r, color.g, color.b)
         if line.m then
-            r.label.text:SetText("    " .. line.m.name)
+            r.icon:Hide()
+            r.label.text:SetText("  " .. line.m.name)
         else
             local n = #classMembers(line.class)
-            r.label.text:SetText((line.class == open and "-  " or "+  ") .. class:sub(1, 1) .. class:sub(2):lower() .. " (" .. n .. ")")
+            r.icon:SetTexture("Interface\\Icons\\ClassIcon_" .. class:sub(1, 1) .. class:sub(2):lower())
+            r.icon:Show()
+            r.label.text:SetText((line.class == open and "- " or "+ ") .. class:sub(1, 1) .. class:sub(2):lower() .. " (" .. n .. ")")
             r.label:SetAlpha(n > 0 and 1 or 0.5)
         end
         if line.m then r.label:SetAlpha(1) end

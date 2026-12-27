@@ -168,21 +168,38 @@ local function drawRow(row, e)
     row:SetSize(s.manaWidth, s.manaRowHeight)
     row:EnableMouse(not s.manaClickThrough)
     row.icon:SetSize(s.manaRowHeight, s.manaRowHeight)
-    row.icon:SetTexture(e.state and (e.icon or select(3, GetSpellInfo(STATE_ICON[e.state])))
-        or "Interface\\Icons\\ClassIcon_" .. e.m.class:sub(1, 1) .. e.m.class:sub(2):lower())
-    row.icon:SetDesaturated(e.m.dead or not e.m.online)
+    local showIcon = s.manaShowIcons or e.state ~= nil
+    row.icon:SetShown(showIcon)
+    row.bar:ClearAllPoints()
+    if showIcon then
+        row.bar:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 1, 0)
+        row.icon:SetTexture(e.state and (e.icon or select(3, GetSpellInfo(STATE_ICON[e.state])))
+            or "Interface\\Icons\\ClassIcon_" .. e.m.class:sub(1, 1) .. e.m.class:sub(2):lower())
+        row.icon:SetDesaturated(e.m.dead or not e.m.online)
+    else
+        row.bar:SetPoint("TOPLEFT")
+    end
+    row.bar:SetPoint("BOTTOMRIGHT")
     row.bg:SetVertexColor(0, 0, 0, s.manaRowAlpha)
     row.bar:SetStatusBarTexture(ns.MediaPath(ns.TEXTURES, "statusbar", s.manaTexture))
-    row.bar:SetStatusBarColor(0.15, 0.4, 0.85, s.manaBarAlpha)
+    local text, r, g, b = manaText(e)
+    local br, bg, bb = 0.15, 0.4, 0.85
+    if s.manaBarColor == "class" then
+        local c = RAID_CLASS_COLORS[e.m.class]
+        if c then br, bg, bb = c.r, c.g, c.b end
+    elseif s.manaBarColor == "level" then
+        if e.part <= s.manaLow then br, bg, bb = 0.9, 0.25, 0.25
+        elseif e.part <= s.manaLow + 0.25 then br, bg, bb = 0.9, 0.72, 0.15 end
+    end
+    row.bar:SetStatusBarColor(br, bg, bb, s.manaBarAlpha)
     row.bar:SetMinMaxValues(0, 1)
-    row.bar:SetValue(s.manaShowBars and e.m.online and not e.m.dead and e.part or 0)
+    row.bar:SetValue(s.manaDisplay ~= "text" and e.m.online and not e.m.dead and e.part or 0)
     local font = ns.MediaPath(ns.FONTS, "font", s.manaFont)
     for _, fs in ipairs({ row.name, row.value }) do fs:SetFont(font, s.manaFontSize, s.manaOutline and "OUTLINE" or "") end
     row.name:SetText(e.m.name)
     local color = s.manaClassNames and RAID_CLASS_COLORS[e.m.class] or { r = 1, g = 1, b = 1 }
     row.name:SetTextColor(color.r, color.g, color.b)
-    local text, r, g, b = manaText(e)
-    row.value:SetText(text)
+    row.value:SetText((s.manaDisplay ~= "bars" or not e.m.online or e.m.dead) and text or "")
     row.value:SetTextColor(r, g, b)
     row:SetAlpha(e.m.online and 1 or 0.6)
     row:Show()
