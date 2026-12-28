@@ -1,0 +1,3 @@
+on the SRs import we are missing list of ppl in the raid but missing the SRs
+add option to announce new rolls for items from bags, to avoid issues with the missclicks or missed awards
+i didn't see option to award the items to banker or DE character
