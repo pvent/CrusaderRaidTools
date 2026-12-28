@@ -4,7 +4,7 @@ local _, ns = ...
 local ROW, ICON = 20, 16
 local COLUMNS = { { key = "food" }, { key = "flask" }, { key = "oil" } }
 for _, buff in ipairs(ns.RAID_BUFFS) do COLUMNS[#COLUMNS + 1] = buff end
-local BLESS_ICON, BLESS_W = 13, #ns.BLESSINGS * 14 + 28
+local BLESS_ICON, BLESS_W = 13, #ns.BLESSINGS * 14 + 36
 
 local sets, blessingOf, blessingIcon
 local function buildSets()
@@ -59,7 +59,7 @@ local function checkOil(m, r)
 end
 
 local function fromRemote(m, expected, rep)
-    local r = { m = m, icon = {}, left = {}, blessings = {}, blessCount = 0 }
+    local r = { m = m, icon = {}, left = {}, blessings = {}, blessCount = 0, from = {} } -- others do not tell who cast it
     local age = GetTime() - rep.at
     r.food, r.flask = rep.food or "missing", rep.flask or "missing"
     for k, secs in pairs(rep.left) do r.left[k] = math.max(0, secs - age) end
@@ -81,9 +81,10 @@ local function fromRemote(m, expected, rep)
     return r
 end
 
+-- from[buff, or might/wisdom, or "bless" .. slot] = roster entry of the caster, when the game tells.
 -- result[column] = "ok" | "partial" | "missing" | nil (not expected), plus icons and minutes left.
 local function checkMember(m, expected)
-    local r = { m = m, icon = {}, left = {}, blessings = {}, blessCount = 0 }
+    local r = { m = m, icon = {}, left = {}, blessings = {}, blessCount = 0, from = {} }
     if not m.online then r.skip = "Offline" return r end
     if m.dead then r.skip = "Dead" return r end
     if not m.isPlayer and not UnitIsVisible(m.unit) then
@@ -97,6 +98,8 @@ local function checkMember(m, expected)
         local name, icon, _, _, _, expires, source, _, _, id = UnitBuff(m.unit, i)
         if not name then break end
         local slot = blessingOf[id] or blessingOf[name]
+        local caster = source and ns.byGuid[UnitGUID(source) or ""]
+        if slot then r.from[ns.BLESSING_KEY[slot] or "bless" .. slot] = caster end
         if slot and not r.blessings[slot] then r.blessings[slot], r.blessCount = true, r.blessCount + 1 end
         if slot and source and UnitIsUnit(source, "player") then
             r.myBless, r.myBlessLeft = slot, expires and expires > 0 and expires - GetTime() or nil
@@ -104,6 +107,7 @@ local function checkMember(m, expected)
         for key, set in pairs(sets) do
             if set[id] or set[id] == nil and set[name] then
                 found[key] = true
+                if key ~= "bless" then r.from[key] = caster end
                 local col = (key == "battle" or key == "guardian") and "flask" or key
                 r.icon[col] = r.icon[col] or icon
                 if expires and expires > 0 then
@@ -145,7 +149,22 @@ function ns.CheckReadiness()
             end
         end
     end
-    for _, m in ipairs(ns.roster) do results[#results + 1] = checkMember(m, expected) end
+    local best = {}
+    for key in pairs(ns.BUFF_TALENTS) do
+        local m, rank = ns.BestBuffer(key)
+        if m and rank > 0 then best[key] = { m = m, rank = rank } end
+    end
+    for _, m in ipairs(ns.roster) do
+        local r = checkMember(m, expected)
+        -- better[buff] = { m, rank, now = the caster, had = his rank }: somebody here casts a stronger one
+        r.better = {}
+        for key, b in pairs(best) do
+            local now = not r.skip and r.from[key]
+            local had = now and ns.BuffRank(now.guid, key)
+            if had and had < b.rank then r.better[key] = { m = b.m, rank = b.rank, now = now, had = had } end
+        end
+        results[#results + 1] = r
+    end
     table.sort(results, function(a, b)
         if a.m.class ~= b.m.class then return a.m.class < b.m.class end
         return a.m.name < b.m.name
@@ -214,10 +233,26 @@ function ns.ReadinessReport()
     return lines
 end
 
+-- { "Fortitude from Pfent (2/2) for 12", ... }: buffs that are on, but could be stronger.
+local BUFF_LABEL = { might = "Might", wisdom = "Wisdom" }
+for _, list in ipairs({ ns.RAID_BUFFS, ns.EXTRA_BUFFS }) do for _, buff in ipairs(list) do BUFF_LABEL[buff.key] = buff.label end end
+local BETTER_ORDER = { "fort", "motw", "spirit", "might", "wisdom", "thorns" }
+local function betterBuffs(results)
+    local out = {}
+    for _, key in ipairs(BETTER_ORDER) do
+        local n, b = 0, nil
+        for _, r in ipairs(results) do if r.better[key] then n, b = n + 1, r.better[key] end end
+        if b then out[#out + 1] = string.format("%s from %s (%d/%d) for %d", BUFF_LABEL[key], b.m.name, b.rank, ns.BUFF_TALENTS[key].max, n) end
+    end
+    return out
+end
+
 function ns.PostReadiness()
     ns.UpdateRoster()
     local ch = IsInRaid() and "RAID" or IsInGroup() and "PARTY"
-    for _, line in ipairs(ns.ReadinessReport()) do
+    local lines, better = ns.ReadinessReport(), betterBuffs(ns.CheckReadiness())
+    if #better > 0 then lines[#lines + 1] = "Stronger buffs possible: " .. table.concat(better, ", ") end
+    for _, line in ipairs(lines) do
         if ch then SendChatMessage(line, ch) else ns.Say(line) end
     end
 end
@@ -245,8 +280,41 @@ local NAME_W, COL_W = 110, 42
 local function columnX(c) return NAME_W + (c - 1) * COL_W end -- blessings are last and wider
 local TOTAL_W = columnX(#COLUMNS) + BLESS_W
 
+-- Who cast every buff, and who could do it better.
+local function rowTooltip(row)
+    local r = row.r
+    if not r or r.skip then return end
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(r.m.name)
+    local function line(label, key)
+        local by, b, t = r.from[key], r.better[key], ns.BUFF_TALENTS[key]
+        local rank = by and ns.BuffRank(by.guid, key)
+        local text = (by and by.name or "caster not known") .. (t and by and " " .. (rank and rank .. "/" .. t.max or "?/" .. t.max) or "")
+        GameTooltip:AddDoubleLine(label, text, 0.7, 0.76, 0.82, b and 0.95 or 0.4, b and 0.7 or 0.85, b and 0.3 or 0.45)
+        if b then GameTooltip:AddLine(string.format("   stronger from %s, %d/%d", b.m.name, b.rank, t.max), 0.31, 0.76, 0.97) end
+    end
+    for _, list in ipairs({ ns.RAID_BUFFS, ns.EXTRA_BUFFS }) do
+        for _, buff in ipairs(list) do
+            if buff.key == "bless" then
+                for slot, ids in ipairs(ns.BLESSINGS) do
+                    if r.blessings[slot] then line((GetSpellInfo(ids[1])), ns.BLESSING_KEY[slot] or "bless" .. slot) end
+                end
+            elseif r[buff.key] == "ok" then
+                line(buff.label, buff.key)
+            elseif r[buff.key] == "missing" and list == ns.RAID_BUFFS then
+                local best, rank = ns.BestBuffer(buff.key)
+                GameTooltip:AddDoubleLine(buff.label, "missing" .. (best and rank > 0 and ", best from " .. best.name or ""), 0.7, 0.76, 0.82, 0.95, 0.4, 0.35)
+            end
+        end
+    end
+    GameTooltip:Show()
+end
+
 local function newRow(i)
     local row = CreateFrame("Frame", nil, win)
+    row:EnableMouse(true)
+    row:SetScript("OnEnter", rowTooltip)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     row:SetSize(TOTAL_W, ROW)
     row:SetPoint("TOPLEFT", 10, -52 - (i - 1) * ROW)
     row.bg = ns.Fill(row, "BACKGROUND", 1, 1, 1, i % 2 == 0 and 0.04 or 0)
@@ -291,10 +359,10 @@ local function drawBlessings(row, r)
         icon:SetAlpha(r.blessings[slot] and 1 or 0.25)
     end
     local color = r.bless == "missing" and "fff24d4d" or r.bless == "partial" and "ffffd133" or "ff19ff19"
-    row.blessText:SetText(show and string.format("|c%s%d/%d|r", color, r.blessCount, math.max(r.blessMax, r.blessCount)) or "")
+    row.blessText:SetText(show and string.format("|c%s%d/%d|r", color, r.blessCount, math.max(r.blessMax, r.blessCount)) .. ((r.better.might or r.better.wisdom) and " |cff4fc3f7+|r" or "") or "")
 end
 
-local function drawCell(cell, state, icon, left)
+local function drawCell(cell, state, icon, left, better)
     if state == "unknown" then
         cell.icon:Hide()
         cell.text:SetText("|cff808080?|r")
@@ -311,6 +379,8 @@ local function drawCell(cell, state, icon, left)
         text = "|cffffd1331/2|r"
     elseif state == "ok" and left and left < 600 then
         text = string.format("|cffffd133%dm|r", math.max(0, left) / 60)
+    elseif better then
+        text = "|cff4fc3f7+|r"
     end
     cell.text:SetText(text)
 end
@@ -326,6 +396,9 @@ local function createWindow()
     win.extras = ns.Text(win, 10)
     win.extras:SetPoint("BOTTOMLEFT", 10, 32)
     win.extras:SetWidth(TOTAL_W)
+    win.better = ns.Text(win, 10)
+    win.better:SetPoint("BOTTOMLEFT", 10, 46)
+    win.better:SetWidth(TOTAL_W)
     win.post = ns.TextButton(win, "Post to group", 100, ns.PostReadiness)
     win.post:SetPoint("BOTTOMLEFT", 10, 8)
     win.whisper = ns.TextButton(win, "Whisper missing", 110, whisperMissing)
@@ -350,6 +423,7 @@ function ns.RefreshReadiness()
         rows[i] = rows[i] or newRow(i)
         local row, ok = rows[i], not r.skip
         local color = RAID_CLASS_COLORS[r.m.class] or { r = 1, g = 1, b = 1 }
+        row.r = r
         row.name:SetText(r.m.name)
         row.name:SetTextColor(color.r, color.g, color.b)
         row.note:SetText(r.skip or "")
@@ -360,7 +434,7 @@ function ns.RefreshReadiness()
                 drawCell(row.cells[c], nil)
                 drawBlessings(row, r)
             else
-                drawCell(row.cells[c], state, r.icon[col.key], r.left[col.key])
+                drawCell(row.cells[c], state, r.icon[col.key], r.left[col.key], r.better[col.key])
             end
         end
         if not r.skip then checked = checked + 1 end
@@ -388,7 +462,9 @@ function ns.RefreshReadiness()
         end
     end
     win.extras:SetText("Extra: " .. table.concat(extraParts, "  "))
-    win:SetHeight(52 + #results * ROW + 56)
+    local better = betterBuffs(all)
+    win.better:SetText(#better > 0 and "|cff4fc3f7+ Stronger:|r " .. table.concat(better, ", ") or "|cff808080Point at a player to see who cast the buffs.|r")
+    win:SetHeight(52 + #results * ROW + 70)
     win.summary:SetText(ns.set.onlyMine and (#results .. " need your buff") or string.format("%d of %d ready", ready, checked))
 end
 

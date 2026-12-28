@@ -14,6 +14,9 @@ the log parser does not need it.
   "has/possible" per player. It opens on a ready check. **Only my buffs** lists who needs a buff you can cast.
   Other players' oils are known if they run this addon too or you were near when they applied them; otherwise it shows `?`. Players out of your range are filled in by the group: those with this addon tell their own buffs, food and flasks, and for the others
   anybody with the addon who is near them tells what he sees. "Too far away" is left only when nobody with the addon sees that player.
+- **Who cast which buff:** point at a player in the raid check. A blue **+** means somebody in the group has the talent for a stronger one
+  (Fortitude, Divine Spirit, Mark of the Wild, Might, Wisdom, Thorns). **My buffs** also lists players whose buff yours would improve.
+  The game only tells the caster for players near you, and talents are known after an inspect or from this addon.
 - **Who it was used on:** Soulstone, Innervate, Divine Intervention, Blessing of Protection, Lay on Hands,
   Pain Suppression, Power Infusion, Fear Ward, Misdirection and Rebirth show `Caster > Target`.
 - **My buffs list:** a small list of players who miss a buff you can cast, or have under 3 minutes left.
@@ -212,7 +215,10 @@ Trades between two other players are not visible to addons, so change those by h
 - **Roll from bags.** For items that were looted before a roll, or given to you by mistake. **Roll from bags** on the Rolls page, `/crt bags`, or
   Alt-click on an item in your bags (in a group; can be switched off in Options -> Loot -> Rolls). The list has rare and better items you can still
   give away, with the trade time left and who won them. Click one, press Roll as usual, then **Record** the winner and trade the item.
-  Rolling a wrongly recorded item again corrects its history entry.
+  Rolling a wrongly recorded item again corrects its history entry. **From bags** is also on the loot window, the distribution window and the history.
+- **Reroll.** Every line of the loot history has a **Reroll** button. The new winner takes over that entry, also for others with the addon.
+- **Reserved items below the loot threshold** are kept for a roll too and never picked up by quick loot. The game does not hand those out, so
+  **Give** puts the item in your bags and records the winner, and you trade it. If somebody else picks one up, the master looter gets a message.
 - **Won this raid** is always shown. Whether fewer wins go first is a choice for main spec and off-spec separately, both off at first.
 - **Gain** is the change in gear score with the item. For an off-spec roll it compares with the off-spec gear seen on that player in the last
   45 days. If none was seen, it shows how close the item comes to the best of its kind, which says nothing about what they have now.

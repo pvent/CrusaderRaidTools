@@ -185,12 +185,16 @@ local function lootInfo(slot)
     return texture, name, quantity or 1, type(b) == "number" and b or type(a) == "number" and a or 1 -- newer clients have the currency first
 end
 
+ns.LootInfo = lootInfo
+
 -- Items the master looter hands out, not the ones that go straight to a bag.
 local function handedOut(slot)
     local _, _, _, quality = lootInfo(slot)
     local link = GetLootSlotLink(slot)
     local id = link and tonumber(link:match("item:(%d+)"))
-    return link and ns.IsMasterLooter() and (quality >= GetLootThreshold() or id and ns.IsReserved and ns.IsReserved(id))
+    if not link or not ns.IsMasterLooter() then return false end
+    -- Reserved items are always kept for a roll, whatever their quality.
+    return quality >= GetLootThreshold() or ns.HardReserve(id) ~= nil or #ns.ReserversHere(id) > 0
 end
 
 local function copies(id)
@@ -276,6 +280,7 @@ local function drawPreview(h)
         end
     end
     loot.post:Hide()
+    loot.bags:Hide()
     loot.page:Hide()
     loot:SetHeight(30 + #PREVIEW * (h + ns.set.lootSpacing))
 end
@@ -321,9 +326,14 @@ local function drawLoot()
         end
     end
     for i = shown + 1, LMAX do lootRows[i]:Hide() end
-    loot.post:SetShown(manual and true or false)
-    loot.page:SetShown(manual and true or false)
-    loot:SetHeight(28 + math.max(1, shown) * (h + ns.set.lootSpacing) + (manual and 26 or 2))
+    local foot = manual or ns.IsMasterLooter()
+    local third = math.floor((ns.set.lootWidth - 16) / 3)
+    for i, b in ipairs({ loot.post, loot.bags, loot.page }) do
+        b:SetWidth(third)
+        b:SetPoint("BOTTOMLEFT", 4 + (i - 1) * (third + 4), 4)
+        b:SetShown(foot and true or false)
+    end
+    loot:SetHeight(28 + math.max(1, shown) * (h + ns.set.lootSpacing) + (foot and 26 or 2))
 end
 
 local function lootClick(row)
@@ -383,9 +393,8 @@ local function createLoot()
         lootRows[i] = row
     end
     loot.post = ns.TextButton(loot, "Post loot", 90, function() announceLoot() end)
-    loot.post:SetPoint("BOTTOMLEFT", 4, 4)
-    loot.page = ns.TextButton(loot, "Loot history", 90, function() ns.ShowLoot() end)
-    loot.page:SetPoint("BOTTOMRIGHT", -4, 4)
+    loot.bags = ns.TextButton(loot, "From bags", 90, function() ns.ShowBagLoot() end)
+    loot.page = ns.TextButton(loot, "History", 90, function() ns.ShowLoot() end)
     loot:SetScript("OnHide", function() if preview then preview = nil else CloseLoot() end end)
     loot:SetScript("OnUpdate", function(self, dt)
         if not self.fade then return end
@@ -507,7 +516,7 @@ ns.On("LOOT_CLOSED", function()
     lootOpen, lastQuick, quick = false, 0, nil
     if loot then loot:Hide() end
     local s = ns.Session()
-    if dist and dist:IsShown() and s and (s.mine or s.give) and (s.state == "pick" or s.left <= 0) then dist:Hide() end -- nothing started yet, or all given
+    if dist and dist:IsShown() and s and not s.entry and not s.bag and (s.mine or s.give) and (s.state == "pick" or s.left <= 0) then dist:Hide() end -- nothing started yet, or all given
     ns.RefreshRolls()
 end)
 
@@ -528,10 +537,11 @@ local function candidates(s)
     for _, e in ipairs(s.list) do
         out[#out + 1], seen[e.name] = { name = e.name, class = e.class, e = e, m = ns.FindMember(e.name) }, true
     end
-    local reserved, rest = {}, {}
+    local reserved, rest, rolls = {}, {}, false
+    for _, e in ipairs(s.list) do rolls = rolls or not e.bad end
     for _, r in ipairs(ns.ReserversHere(s.id)) do reserved[r.name] = r.count end
     for _, m in ipairs(ns.roster) do
-        if not seen[m.name] and (everybody or s.state == "pick" or (s.state == "done" and #s.list == 0) or s.state == "roll" and s.mode == "SR" and reserved[m.name]) then
+        if not seen[m.name] and (everybody or s.state == "pick" or s.state == "done" and not rolls or s.state == "roll" and s.mode == "SR" and reserved[m.name]) then
             local r = compared(s, m)
             rest[#rest + 1] = { name = m.name, class = m.class, m = m, reserved = reserved[m.name], gain = r and r.gain or -1 }
         end
@@ -613,10 +623,11 @@ local function drawDist()
     if not dist or not dist:IsShown() then return end
     local s = ns.Session()
     if not s then dist:Hide() return end
-    if winItem ~= s.id then winItem, armed, quick = s.id, nil, nil wipe(winOf) offset = 0 end
+    local item = s.entry or s.id
+    if winItem ~= item then winItem, armed, quick = item, nil, nil wipe(winOf) offset = 0 end
     local host, hands, record = (s.mine or s.give) and ns.CanRoll() or false, ns.CanAward(), ns.AwardMode() == "record"
     local pending = ns.PendingAward()
-    dist.title:SetText(host and "Distribute" or "Loot of " .. s.by .. (s.council and ", your vote counts" or ""))
+    dist.title:SetText(host and (s.entry and "Reroll from the loot history, now with " .. s.entry.who or s.bag and "Distribute from your bags" or "Distribute") or "Loot of " .. s.by .. (s.council and ", your vote counts" or ""))
     dist.icon:SetTexture(GetItemIcon(s.id))
     dist.item:SetText(s.link .. (s.count > 1 and string.format("  |cffffffff%d of %d left|r", s.left, s.count) or ""))
     local hard = ns.HardReserve(s.id)
@@ -638,6 +649,7 @@ local function drawDist()
     dist.seconds:SetText(ns.set.rollSeconds .. " s")
     for _, b in ipairs(dist.quick) do
         b:SetShown(hands and not pending and s.left > 0)
+        b:SetPoint("TOPLEFT", (rolling and 374 or 242) + (b.kind == "BANK" and 78 or 0), -68) -- the roll buttons need the place
         quickLabel(b, b.kind, ns.WINS[b.kind])
     end
     dist.main:SetShown(rolling and s.ms > 0)
@@ -675,7 +687,8 @@ local function drawDist()
         end
     end
     dist.more:SetText(#list > ROWS and string.format("%d-%d of %d, scroll", offset + 1, math.min(offset + ROWS, #list), #list) or "")
-    dist.hint:SetText(not host and "" or not hands and "The master looter hands it out, from the same list." or record and "Not in the loot window: Record only writes the new owner into the history." or "Click the type to change it before giving.")
+    dist.hint:SetText(not host and "" or not hands and "The master looter hands it out, from the same list." or s.entry and "Record moves this history entry to the new owner."
+        or ns.AwardMode() == "take" and "Below the loot threshold: Give puts it in your bags and records the winner. Then trade it." or record and "Not in the loot window: Record only writes the new owner into the history." or "Click the type to change it before giving.")
 end
 
 local function placeDist()
@@ -700,7 +713,7 @@ local function changeSeconds(delta)
 end
 
 local function createDist()
-    dist = panel("CrusaderRaidToolsDistribute", "Distribute", DW, TOP + ROWS * ROW_H + 30)
+    dist = panel("CrusaderRaidToolsDistribute", "Distribute", DW, TOP + ROWS * ROW_H + 46)
     ns.MakeMovable(dist, dist.head, "CrusaderRaidToolsDistribute")
     dist.icon = dist:CreateTexture(nil, "ARTWORK")
     dist.icon:SetSize(34, 34)
@@ -816,7 +829,9 @@ local function createDist()
     dist.all = ns.TextButton(dist, "Rolled only", 80, function() everybody, offset = not everybody, 0 drawDist() end)
     dist.all:SetPoint("BOTTOMLEFT", 4, 5)
     dist.hint = ns.Text(dist, 10)
-    dist.hint:SetPoint("BOTTOMLEFT", 92, 9)
+    dist.hint:SetPoint("BOTTOMLEFT", 6, 30)
+    ns.TextButton(dist, "Roll from bags", 96, function() ns.ShowBagLoot() end):SetPoint("BOTTOMLEFT", 88, 5)
+    ns.TextButton(dist, "Loot history", 84, function() ns.ShowLoot() end):SetPoint("BOTTOMLEFT", 188, 5)
     dist.hint:SetTextColor(0.6, 0.66, 0.72)
     dist.more = ns.Text(dist, 10, "RIGHT")
     dist.more:SetPoint("BOTTOMRIGHT", -8, 9)

@@ -97,7 +97,7 @@ end
 
 local function openRoll(link, count)
     if not ns.CanRoll() then ns.Say("Only the master looter can start a roll (Options -> Loot).") return end
-    if not ns.OpenItem(link, math.max(1, math.min(count, 10))) then return end
+    if not ns.OpenItem(link, math.max(1, math.min(count, 10)), true) then return end
     ns.ShowDistribute()
     return true
 end
@@ -120,7 +120,7 @@ local function draw()
             row.left:SetText(it.left or "")
         end
     end
-    win.hint:SetText(#list == 0 and "No rare or better item in your bags can be given away."
+    win.hint:SetText(#list == 0 and "No rare, better or reserved item in your bags can be given away."
         or #list > ROWS and string.format("%d-%d of %d, scroll for more", offset + 1, offset + ROWS, #list) or "Click an item, then press Roll.")
 end
 

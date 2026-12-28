@@ -80,6 +80,16 @@ ns.EXTRA_BUFFS = {
     { key = "wbreath", label = "Water Breathing", provider = "SHAMAN", ids = { 131 } },
     { key = "wwalk", label = "Water Walking", provider = "SHAMAN", ids = { 546 } },
 }
+-- Talents that make a buff stronger, with their highest rank. might and wisdom are blessings 2 and 3.
+ns.BUFF_TALENTS = {
+    fort = { class = "PRIEST", name = "Improved Power Word: Fortitude", id = 14749, max = 2 },
+    spirit = { class = "PRIEST", name = "Improved Divine Spirit", id = 33174, max = 2 },
+    motw = { class = "DRUID", name = "Improved Mark of the Wild", id = 17050, max = 5 },
+    thorns = { class = "DRUID", name = "Brambles", id = 16836, max = 3 },
+    might = { class = "PALADIN", name = "Improved Blessing of Might", id = 20042, max = 5 },
+    wisdom = { class = "PALADIN", name = "Improved Blessing of Wisdom", id = 20244, max = 2 },
+}
+ns.BLESSING_KEY = { [2] = "might", [3] = "wisdom" }
 ns.NO_MANA = { WARRIOR = true, ROGUE = true }
 
 ns.ICON = "Interface\\Icons\\Spell_Holy_CrusaderStrike" -- quick bar and minimap

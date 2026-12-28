@@ -150,7 +150,7 @@ function ns.RollResult() if S and S.state == "done" then return result() end ret
 local function srWonCount(name, id)
     local n, w = 0, ns.RaidWins(name)
     for _, e in ipairs(w and w.items or {}) do
-        if e.id == id and e.win == "SR" then n = n + 1 end
+        if e.id == id and e.win == "SR" and not (S and S.entry == e) then n = n + 1 end
     end
     return n
 end
@@ -169,6 +169,7 @@ local function reservers(id)
 end
 ns.ReserversHere = reservers
 
+-- entry: rolled again from the loot history. bag: opened from the bags. Neither has anything to do with an open corpse.
 local function newSession(link, count)
     return { id = tonumber(link:match("item:(%d+)")), link = link, count = count, left = count, state = "pick", mode = "MS", round = 1,
         list = {}, votes = {}, plus = {}, compared = {}, by = me(), mine = true, ms = ns.set.rollMS, os = ns.set.rollAllowOS and ns.set.rollOS or 0,
@@ -181,16 +182,20 @@ local function readWins()
         local w = ns.RaidWins(m.name)
         if w then S.plus[m.name] = { MS = w.plus, OS = w.plusOS } end
     end
+    -- The item being rolled again does not count against the one who had it.
+    local e = S.entry
+    local p = e and not e.free and e.night == ns.NightId() and S.plus[e.who]
+    if p and (e.win == "MS" or e.win == "SR" and ns.set.rollCountSR) then p.MS = p.MS - 1 elseif p and e.win == "OS" then p.OS = p.OS - 1 end
 end
 
 function ns.Rolling() return S and S.state == "roll" end
 
 local function keep()
-    if S and (S.mine or S.give) and S.state == "done" and S.left > 0 then kept[S.id] = S end
+    if S and (S.mine or S.give) and S.state == "done" and S.left > 0 and not S.entry then kept[S.id] = S end
 end
 
 -- Opens an item without rolling yet. Results of an item with copies left come back.
-function ns.OpenItem(link, count)
+function ns.OpenItem(link, count, bag)
     local id = tonumber(link:match("item:(%d+)"))
     if not id then return end
     if ns.Rolling() then
@@ -205,8 +210,21 @@ function ns.OpenItem(link, count)
     else
         S = newSession(link, count)
     end
+    S.bag = bag
     ns.RefreshRolls()
     return true
+end
+
+-- Rolls an item of the loot history again. The new winner takes over that entry.
+function ns.RerollEntry(e)
+    if not ns.CanRoll() then ns.Say("Only the master looter can start a roll (Options -> Loot).") return end
+    if ns.Rolling() then ns.Say("A roll for " .. S.link .. " is still running.") return end
+    if pending then ns.Say("Still waiting for the last item to be given.") return end
+    keep()
+    S = newSession(e.link, 1)
+    S.entry = e
+    ns.ShowDistribute()
+    ns.RefreshRolls()
 end
 
 function ns.CloseSession()
@@ -303,8 +321,9 @@ function ns.StartRoll(mode, seconds)
     seconds = seconds or ns.set.rollSeconds
     local fresh = newSession(S.link, S.count)
     fresh.left, fresh.mode, fresh.compared = S.left, mode, S.compared
-    fresh.used = S.used -- copies given before this roll
-    S, kept[S.id] = fresh, nil
+    fresh.used, fresh.entry, fresh.bag = S.used, S.entry, S.bag -- used: copies given before this roll
+    if not S.entry then kept[S.id] = nil end
+    S = fresh
     ns.UpdateRoster()
     readWins()
     local copies = S.left > 1 and S.left .. "x " or ""
@@ -344,9 +363,9 @@ function ns.CancelRoll()
     if not ns.Rolling() or not S.mine then return end
     tell("E", "cancel")
     announce("Roll for " .. S.link .. " cancelled.")
-    local compared = S.compared
-    S = newSession(S.link, S.left)
-    S.compared = compared
+    local old = S
+    S = newSession(old.link, old.left)
+    S.compared, S.used, S.entry, S.bag = old.compared, old.used, old.entry, old.bag
     ns.RefreshRolls()
 end
 
@@ -459,10 +478,12 @@ local function lootSlot(id)
     end
 end
 
--- "give": the game hands it out. "record": it is in somebody's bags already, so only the history changes.
+-- "give": the game hands it out. "take": below the loot threshold, which the game does not hand out, so it goes to your bags
+-- for a trade. "record": it is in somebody's bags already, so only the history changes.
 function ns.AwardMode()
-    if S and ns.IsMasterLooter() and lootSlot(S.id) then return "give" end
-    return "record"
+    local slot = S and not S.entry and not S.bag and ns.IsMasterLooter() and lootSlot(S.id)
+    if not slot then return "record" end
+    return select(4, ns.LootInfo(slot)) < GetLootThreshold() and "take" or "give"
 end
 
 local function given(a)
@@ -474,11 +495,25 @@ local function given(a)
     for _, e in ipairs(s.list) do if e.name == a.who then e.got = true end end
     rolled[a.id] = rolled[a.id] or {}
     for _, e in ipairs(s.list) do rolled[a.id][e.name] = e end
-    if s.left <= 0 then kept[a.id] = nil end
-    tell("A", a.mode == "give" and "G" or "R", a.who, a.win, a.roll or "", a.rolls or "", itemString(a.link))
+    if s.left <= 0 and not s.entry then kept[a.id] = nil end
+    if not s.entry then tell("A", a.mode == "give" and "G" or "R", a.who, a.win, a.roll or "", a.rolls or "", itemString(a.link)) end -- a changed entry was told already
     if a.win == "BANK" then announce(string.format("%s goes to the bank (%s).", a.link, a.who))
     elseif a.win ~= "DE" then announce(string.format("%s gets %s%s.", a.who, a.link, a.roll and " (" .. ns.WINS[a.win]:lower() .. " " .. a.roll .. ")" or "")) end
     ns.RefreshRolls()
+end
+
+local function remember(a, why) failedAwards[a.id] = { who = a.who, win = a.win, why = why, t = GetTime() } end
+
+-- An item below the threshold is out of the corpse. The chat line about it makes the history entry, so that goes first.
+local function taken(a)
+    if a.taken then return end
+    a.taken = true
+    C_Timer.After(0.6, function()
+        if pending ~= a then return end
+        ns.RecordAward(a, me())
+        given(a)
+        if a.who ~= me() then ns.Say(string.format("%s is in your bags. Trade it to %s.", a.link, a.who)) end
+    end)
 end
 
 local function failed(why)
@@ -486,7 +521,7 @@ local function failed(why)
     pending = nil
     if not a then return end
     ns.ForgetAward(a)
-    failedAwards[a.id] = { who = a.who, win = a.win, why = why, t = GetTime() }
+    remember(a, why)
     ns.Say(string.format("%s was not given to %s: %s Re-open loot to retry.", a.link, a.who, why))
     ns.RefreshRolls()
 end
@@ -494,22 +529,38 @@ end
 -- win: a key of ns.WINS; without one what the player rolled.
 function ns.Award(name, win)
     if not S or S.left <= 0 or pending then return end
-    if S.state == "roll" then
-        if win == "DE" or win == "BANK" then ns.FinishRoll() else ns.Say("Finish the roll first.") return end
-    end
     if not ns.CanAward() then ns.Say("Only the master looter can do that.") return end
+    if S.state == "roll" then
+        if not ns.NO_WIN[win] then ns.Say("Finish the roll first.") return end
+        ns.CancelRoll() -- nobody wins it
+    end
     local e = find(name)
     win = win or e and not e.bad and e.kind or "GIVE"
     local a = { id = S.id, link = S.link, who = name, win = win, roll = not ns.NO_WIN[win] and e and e.chain[1] or nil, rolls = ns.RollsText(S.id), by = me(), session = S, mode = ns.AwardMode() }
     if a.rolls == "" then a.rolls = nil end
+    if S.entry then
+        local entry, before = S.entry, S.entry.who
+        entry.roll, entry.rolls, entry.by = a.roll, a.rolls, a.by
+        ns.ChangeLoot(entry, name, win)
+        given(a)
+        if before ~= name then ns.Say(string.format("The history had %s with %s. If it was handed out already, it has to be traded to %s.", a.link, before, name)) end
+        return
+    end
     if a.mode == "record" then
         ns.RecordAward(a, me())
         given(a)
         return
     end
     local slot, index = lootSlot(S.id), nil
+    if a.mode == "take" then
+        pending, a.slot = a, slot
+        LootSlot(slot)
+        C_Timer.After(10, function() if pending == a and not a.taken then failed("it was not picked up.") end end) -- time to accept "binds when picked up"
+        ns.RefreshRolls()
+        return
+    end
     for i = 1, 40 do if ns.ShortName(GetMasterLootCandidate(slot, i)) == name then index = i break end end
-    if not index then ns.Say(name .. " cannot get this item: too far away, or not there for the kill.") return end
+    if not index then remember(a, "out of reach") ns.RefreshRolls() ns.Say(name .. " cannot get this item: too far away, or not there for the kill.") return end
     pending, a.slot = a, slot
     a.onLooted = function() if pending == a then given(a) end end
     ns.ExpectAward(a)
@@ -518,11 +569,14 @@ function ns.Award(name, win)
     ns.RefreshRolls()
 end
 
-ns.On("LOOT_SLOT_CLEARED", function(slot) if pending and pending.slot == slot then given(pending) end end)
+ns.On("LOOT_SLOT_CLEARED", function(slot)
+    if not pending or pending.slot ~= slot then return end
+    if pending.mode == "take" then taken(pending) else given(pending) end
+end)
 ns.On("UI_ERROR_MESSAGE", function(kind, msg)
     if not pending then return end
     msg = msg or kind
-    for _, name in ipairs({ "ERR_LOOT_MASTER_INV_FULL", "ERR_LOOT_MASTER_UNIQUE_ITEM", "ERR_LOOT_MASTER_OTHER", "ERR_LOOT_PLAYER_NOT_FOUND", "ERR_LOOT_TOO_FAR" }) do
+    for _, name in ipairs({ "ERR_LOOT_MASTER_INV_FULL", "ERR_LOOT_MASTER_UNIQUE_ITEM", "ERR_LOOT_MASTER_OTHER", "ERR_LOOT_PLAYER_NOT_FOUND", "ERR_LOOT_TOO_FAR", "ERR_INV_FULL" }) do
         if msg == _G[name] then failed(msg) return end
     end
 end)
