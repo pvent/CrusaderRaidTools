@@ -190,14 +190,16 @@ function A.StepTarget(delta)
     ns.set.auditPostTo = list[(at - 1 + delta) % #list + 1][1]
 end
 
--- One entry per problem, with its slot. full: every problem and warning, ignoring the toggles.
-local function entries(r, skipMissing, full)
+-- One entry per problem, with its slot. mode: nil (toggles), "full" (everything), "weak" (only weak enchants/gems/gear and warnings).
+local function entries(r, skipMissing, mode)
     local out = {}
-    if full or ns.set.auditPostGear then
+    local all = mode == "full" or mode == "weak"
+    if all or ns.set.auditPostGear then
         for _, text in ipairs(r.extra) do out[#out + 1] = text end
     end
     for _, f in ipairs(r.findings) do
-        if (full or ns.set[SETTING[f.kind]]) and not (skipMissing and SETTING[f.kind] == "auditPostMissing") then
+        local isMissing = SETTING[f.kind] == "auditPostMissing"
+        if (all or ns.set[SETTING[f.kind]]) and not ((skipMissing or mode == "weak") and isMissing) then
             out[#out + 1] = ns.AUDIT_SLOTS[f.i].label:lower() .. ": " .. A.Problem(f)
         end
     end
@@ -205,7 +207,7 @@ local function entries(r, skipMissing, full)
 end
 
 -- Missing things fit in a few lines for everybody; the rest gets a line per player.
-function A.GroupLines(results, full)
+function A.GroupLines(results, mode)
     local bare, sockets, weak, unknown = {}, {}, {}, 0
     for _, r in ipairs(results) do
         if r.none then unknown = unknown + 1
@@ -217,13 +219,13 @@ function A.GroupLines(results, full)
             end
             if #a > 0 then bare[#bare + 1] = r.g.name .. " (" .. table.concat(a, ", ") .. ")" end
             if #b > 0 then sockets[#sockets + 1] = r.g.name .. " (" .. table.concat(b, ", ") .. ")" end
-            local list = entries(r, true, full)
+            local list = entries(r, true, mode)
             if #list > 0 then for _, l in ipairs(ns.ChatLines(r.g.name, list)) do weak[#weak + 1] = l end end
         end
     end
     local out = {}
     local function add(lines) for _, l in ipairs(lines) do out[#out + 1] = l end end
-    if full or ns.set.auditPostMissing then
+    if mode ~= "weak" and (mode == "full" or ns.set.auditPostMissing) then
         if #bare > 0 then add(ns.ChatLines("Not enchanted", bare)) end
         if #sockets > 0 then add(ns.ChatLines("Empty sockets", sockets)) end
     end
@@ -235,8 +237,8 @@ function A.GroupLines(results, full)
     return out
 end
 
-function A.PlayerLines(r, full)
-    local list = entries(r, false, full)
+function A.PlayerLines(r, mode)
+    local list = entries(r, false, mode)
     return #list > 0 and ns.ChatLines(r.g.name, list) or { r.g.name .. ": nothing to fix." }
 end
 
@@ -419,6 +421,7 @@ function ns.RefreshAuditDetails()
     win:SetHeight(TOP + math.max(1, n) * ROW_H + BOTTOM)
     win.only.text:SetText(onlyIssues and "Show all items" or "Only what to fix")
     win.post.text:SetText(A.PostLabel(win.post))
+    win.postWeak.text:SetText(A.PostLabel(win.postWeak, "Post weak"))
     win.postFull.text:SetText(A.PostLabel(win.postFull, "Post full"))
     win.to:SetText("to " .. A.TargetLabel())
     win.whisper:SetShown(r and r.m and not r.m.isPlayer and r.m.online and true or false)
@@ -465,14 +468,18 @@ local function create()
     win.info:SetPoint("TOPLEFT", 10, -60)
     win.info:SetWidth(WIDTH - 20)
     win.info:SetTextColor(0.6, 0.66, 0.72)
-    win.post = ns.TextButton(win, "Post", 90, function(b)
+    win.post = ns.TextButton(win, "Post", 74, function(b)
         if result then A.Post(b, guid, function() return A.PlayerLines(result) end) end
     end)
     win.post:SetPoint("BOTTOMLEFT", 10, 10)
-    win.postFull = ns.TextButton(win, "Post full", 86, function(b)
-        if result then A.Post(b, guid .. ":full", function() return A.PlayerLines(result, true) end, "Post full", true) end
+    win.postWeak = ns.TextButton(win, "Post weak", 78, function(b)
+        if result then A.Post(b, guid .. ":weak", function() return A.PlayerLines(result, "weak") end, "Post weak", true) end
     end)
-    win.postFull:SetPoint("LEFT", win.post, "RIGHT", 6, 0)
+    win.postWeak:SetPoint("LEFT", win.post, "RIGHT", 6, 0)
+    win.postFull = ns.TextButton(win, "Post full", 74, function(b)
+        if result then A.Post(b, guid .. ":full", function() return A.PlayerLines(result, "full") end, "Post full", true) end
+    end)
+    win.postFull:SetPoint("LEFT", win.postWeak, "RIGHT", 6, 0)
     win.to = ns.Text(win, 11)
     win.to:SetPoint("LEFT", win.postFull, "RIGHT", 8, 0)
     win.to:SetTextColor(0.6, 0.66, 0.72)
