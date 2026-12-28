@@ -110,6 +110,20 @@ function ns.RestorePosition(frame, key, point, x, y)
     if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else frame:SetPoint(point, UIParent, point, x, y) end
 end
 
+-- Title bar of a list: right-click opens its options. more() adds lines to the tooltip.
+function ns.OptionsHeader(h, title, page, more)
+    h:EnableMouse(true)
+    h:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then ns.OpenOptions(page) end end)
+    h:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(h, "ANCHOR_TOPLEFT")
+        GameTooltip:AddLine(title)
+        GameTooltip:AddLine("Drag to move. Right-click: options.", 1, 1, 1)
+        if more then more() end
+        GameTooltip:Show()
+    end)
+    h:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
 ---------------------------------------------------------------- what to show
 
 -- Made-up players so the look can be set up while solo.
@@ -369,17 +383,10 @@ function ns.CreateTracker()
     tracker.info = ns.Text(h, 11)
     tracker.info:SetPoint("LEFT", 6, 0)
     tracker.info:SetTextColor(0.7, 0.76, 0.82)
-    h:EnableMouse(true)
-    h:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then ns.OpenOptions("cooldowns") end end)
-    h:SetScript("OnEnter", function()
-        GameTooltip:SetOwner(h, "ANCHOR_TOPLEFT")
-        GameTooltip:AddLine("Cooldowns")
-        GameTooltip:AddLine("Drag to move. Right-click: options.", 1, 1, 1)
+    ns.OptionsHeader(h, "Cooldowns", "cooldowns", function()
         local done, total = ns.TalentProgress()
         if done < total then GameTooltip:AddLine(string.format("Talents known for %d of %d players.", done, total), 0.7, 0.76, 0.82) end
-        GameTooltip:Show()
     end)
-    h:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ns.MakeMovable(tracker, h, "tracker", function() return ns.set.locked end, function() return ns.set.growUp end)
     ns.RestorePosition(tracker, "tracker", "CENTER", 320, 0)
 end
@@ -395,7 +402,7 @@ function ns.CreateMinimapButton()
     local icon = b:CreateTexture(nil, "BACKGROUND")
     icon:SetSize(20, 20)
     icon:SetPoint("CENTER", 0, 1)
-    icon:SetTexture(ns.byKey.INN.icon)
+    icon:SetTexture(ns.ICON)
     icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     local border = b:CreateTexture(nil, "OVERLAY")
     border:SetSize(53, 53)
@@ -420,17 +427,13 @@ function ns.CreateMinimapButton()
     end)
     b:SetScript("OnDragStop", function() b:SetScript("OnUpdate", nil) end)
     b:SetScript("OnClick", function(_, button)
-        if button == "RightButton" then
-            ns.ToggleHub()
-        else
-            ns.TogglePanel("tracker")
-        end
+        if button == "RightButton" then ns.TogglePanel("tracker") else ns.ToggleHub() end
     end)
     b:SetScript("OnEnter", function()
         GameTooltip:SetOwner(b, "ANCHOR_LEFT")
         GameTooltip:AddLine("CrusaderRaidTools")
-        GameTooltip:AddLine("Click: show or hide the cooldowns", 1, 1, 1)
-        GameTooltip:AddLine("Right-click: open the window", 1, 1, 1)
+        GameTooltip:AddLine("Click: open or close the window", 1, 1, 1)
+        GameTooltip:AddLine("Right-click: show or hide the cooldowns", 1, 1, 1)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)

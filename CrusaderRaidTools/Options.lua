@@ -592,6 +592,7 @@ local TABS = {
     { key = "menu", label = "Menu & bars", width = 90, { { "Quick bar", quickPage }, { "Window menu", menuPage } } },
 }
 local current = 1
+local testButton
 
 local function light(b, on) b.text:SetTextColor(on and 0.31 or 0.8, on and 0.76 or 0.8, on and 0.97 or 0.8) end
 
@@ -599,6 +600,7 @@ local function light(b, on) b.text:SetTextColor(on and 0.31 or 0.8, on and 0.76 
 local function selectTab(index, group, sub)
     current = index
     local tab = TABS[index]
+    testButton:SetShown(tab.key == "windows")
     tab.at = group or tab.at or 1
     tab[tab.at].at = sub or tab[tab.at].at or 1
     for i, t in ipairs(TABS) do
@@ -648,8 +650,9 @@ local function create()
             end
         end
     end
-    local test = ns.TextButton(win, "Test mode", 62, function() SlashCmdList["CRUSADERRAIDTOOLS"]("test") end)
-    test:SetPoint("TOPRIGHT", -20, -34)
+    testButton = ns.TextButton(win, "Test mode", 66, function() SlashCmdList["CRUSADERRAIDTOOLS"]("test") end)
+    testButton:SetPoint("TOPRIGHT", -20, -60)
+    testButton:SetHeight(18)
     selectTab(1)
 end
 

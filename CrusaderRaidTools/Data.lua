@@ -82,6 +82,11 @@ ns.EXTRA_BUFFS = {
 }
 ns.NO_MANA = { WARRIOR = true, ROGUE = true }
 
+ns.ICON = "Interface\\Icons\\Spell_Holy_CrusaderStrike" -- quick bar and minimap
+
+-- What somebody without any saved settings starts with instead, to keep the screen quiet.
+ns.FIRST_START = { barExpandable = true, buffList = false }
+
 ns.DEFAULTS = {
     shown = true, locked = false, clickThrough = false, visibility = "always",
     width = 210, rowHeight = 20, spacing = 1, groupGap = 5, maxRows = 20, scale = 1,

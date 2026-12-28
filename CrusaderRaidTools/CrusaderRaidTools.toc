@@ -8,6 +8,7 @@
 Data.lua
 ItemData.lua
 Core.lua
+Version.lua
 Tracker.lua
 Mana.lua
 Panels.lua

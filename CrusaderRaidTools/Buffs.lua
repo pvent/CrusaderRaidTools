@@ -172,14 +172,32 @@ local function secureButton(name, height)
 end
 
 -- One icon per buff of my class; a click turns it on or off for this list.
-local TOP = 42 -- title and icons
+-- They float above the title while the mouse is there, so the rows below never move.
+local TOP = 20
 local icons = {}
+local strip, titleBar
+local function hideStrip(self, elapsed)
+    self.away = (titleBar:IsMouseOver() or self:IsMouseOver()) and 0 or (self.away or 0) + elapsed
+    if self.away > 0.3 then self:Hide() end
+end
+local function showStrip()
+    if not strip.count or strip.count == 0 then return end
+    strip:ClearAllPoints()
+    local scale = strip:GetEffectiveScale()
+    if ((list:GetTop() or 0) + strip:GetHeight()) * scale > UIParent:GetTop() * UIParent:GetEffectiveScale() then
+        strip:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT") -- no room above
+    else
+        strip:SetPoint("BOTTOMLEFT", titleBar, "TOPLEFT")
+    end
+    strip.away = 0
+    strip:Show()
+end
 local function drawIcons()
     local n = 0
     for i, c in ipairs(classBuffs()) do
         local b = icons[i]
         if not b then
-            b = CreateFrame("Button", nil, list)
+            b = CreateFrame("Button", nil, strip)
             icons[i] = b
             b:SetSize(20, 20)
             b.edge = ns.Fill(b, "BACKGROUND", 0.31, 0.76, 0.97, 1)
@@ -210,7 +228,7 @@ local function drawIcons()
         b:SetShown(usable)
         if usable then
             local on = wanted(c)
-            b:SetPoint("TOPLEFT", 2 + n * 23, -19)
+            b:SetPoint("TOPLEFT", 2 + n * 23, -2)
             b.icon:SetTexture(select(3, GetSpellInfo(c.buff.ids[1])))
             b.icon:SetDesaturated(not on)
             b.edge:SetShown(on)
@@ -219,6 +237,8 @@ local function drawIcons()
         end
     end
     for i = #classBuffs() + 1, #icons do icons[i]:Hide() end
+    strip.count = n
+    strip:SetSize(math.max(1, n) * 23 + 1, 24)
 end
 
 local function create()
@@ -237,6 +257,14 @@ local function create()
     end)
     close:SetHeight(14)
     close:SetPoint("RIGHT", -2, 0)
+    titleBar = bar
+    strip = CreateFrame("Frame", "CrusaderRaidToolsBuffIcons", list)
+    strip:SetFrameStrata("HIGH")
+    strip:EnableMouse(true)
+    ns.Fill(strip, "BACKGROUND", 0.06, 0.07, 0.09, 1):SetAllPoints()
+    strip:SetScript("OnUpdate", hideStrip)
+    strip:Hide()
+    bar:SetScript("OnEnter", showStrip)
     ns.MakeMovable(list, bar, "buffs", function() return ns.set.buffLocked end)
     ns.RestorePosition(list, "buffs", "TOPLEFT", 200, -180)
     nextButton = secureButton("CrusaderRaidToolsBuffNext", NEXT_ROW)

@@ -235,7 +235,7 @@ local BAR_PAD, GAP = 4, 3
 local bar
 local buttons = {}
 -- Always first. With barExpandable the others only show after a right-click on it.
-local MAIN = { key = "main", label = "CRT", short = "C", tip = "Open or close the window", icon = "Interface\\Icons\\Spell_Holy_CrusaderStrike" }
+local MAIN = { key = "main", label = "CRT", short = "C", tip = "Open or close the window", icon = ns.ICON }
 
 function ns.RefreshBar()
     if not bar then return end

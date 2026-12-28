@@ -31,7 +31,9 @@ local commands = {}
 function ns.Command(name, fn) commands[name] = fn end
 
 -- Addon messages "KIND~own guid~rest" of other files: fn(roster entry of the sender, rest).
+-- ns.spoke: everybody whose addon was heard since the last reload.
 local messages = {}
+ns.spoke = {}
 function ns.OnMessage(kind, fn) messages[kind] = fn end
 
 function ns.Say(text)
@@ -132,6 +134,9 @@ local function initDB()
     if set.lootConfirmLoot ~= nil then
         set.lootConfirm = (set.lootConfirmLoot or set.lootConfirmDist) and "all" or set.lootConfirmDelete and "delete" or "never"
         set.lootConfirmLoot, set.lootConfirmDist, set.lootConfirmDelete = nil, nil, nil
+    end
+    if not next(set) then
+        for k, v in pairs(ns.FIRST_START) do set[k] = v end
     end
     for k, v in pairs(ns.DEFAULTS) do
         if type(db.settings[k]) ~= type(v) then db.settings[k] = v end
@@ -544,6 +549,7 @@ local function onAddonMessage(msg, sender)
     local m = guid and ns.byGuid[guid]
     if not m then return end
     local fromOwner = m.name == sender
+    if fromOwner then ns.spoke[guid] = true end
     if messages[kind] then
         if fromOwner then messages[kind](m, rest) end
         return
@@ -880,7 +886,7 @@ for name, fn in pairs({
         ReloadUI()
     end,
     help = function()
-        ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list] | buffs | mana [post, edit] | cc | unknown | invite | import | words | log | history | sync | clear | reset")
+        ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list] | buffs | mana [post, edit] | cc | unknown | invite | import | words | log | history | sync | version | clear | reset")
         ns.Say("Raid leading: /crt assign | bless [test, post] | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite")
         ns.Say("Loot: /crt roll [item] | rolls [reset, resume]. As master looter, click an item in the loot window.")
         ns.Say("Window: /crt menu | bar [text, short, icon, lock] | bars [all]")

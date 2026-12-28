@@ -18,12 +18,12 @@ the log parser does not need it.
 - **My buffs list:** a small list of players who miss a buff you can cast, or have under 3 minutes left.
   Left-click casts the single buff, right-click the group version. The top button always casts the next one
   in range; for a key, make a macro with `/click CrusaderRaidToolsBuffNext`. Paladins change the blessing
-  for a class with the mouse wheel. The icons at the top choose which of your buffs are listed, with optional ones that are
+  for a class with the mouse wheel. Point at its title for icons that choose which of your buffs are listed, with optional ones that are
   off at first: Shadow Protection, Thorns (tanks only), Amplify or Dampen Magic, Unending Breath, Water Breathing and
   Water Walking. **My buffs** on the quick bar opens the list at any time out of combat. It hides in combat, because the game does not allow click-casting changes then.
   A paladin with blessing assignments only sees those (see Blessings below).
 - **Mana:** a window with the mana of your healers, lowest first, with the average in its title and an icon for Innervate and
-  drinking. **Edit** chooses who is watched: healers, mages, shadow priests, balance druids and others by group, and
+  drinking. Right-click the title to choose who is watched: healers, mages, shadow priests, balance druids and others by group, and
   always or never for single players. Shift-click a row to tell the group, shift-right-click to stop watching that player.
 - **Blessings:** which paladin gives which class what, shared with PallyPower in both directions, with a test of all addons.
 - **Crowd control breaks:** who broke a Polymorph, Shackle, Trap, Sap and so on, and with what (`/crt cc`).
@@ -35,7 +35,7 @@ the log parser does not need it.
 - **Quick bar:** a small bar on the screen for things you do often: import soft reserves or a roster, invite the guild, disband, reinvite,
   loot history, audit and My buffs. Eight more can be added, such as a ready check. The first button, CRT, opens the window. The bar can
   also be that one button, with the rest after a right-click. Which buttons show, their text, letter and order are set in
-  Options -> Menu & bars, as full text, a letter or icons. Disband and Invite ask once more.
+  Options -> Menu & bars, as full text, a letter or icons. Disband and Invite ask once more. New users start with the one button.
 - **Bars:** `/crt bars`, or a Bars button you can add to the quick bar, turns the cooldowns, Mana, My buffs, the marks bar and the quick bar on or off, and sets where
   each one shows: always, in any group, in a raid group, inside raids, inside dungeons, both, in the open world or never.
   Right-click it for all on or off.
@@ -57,7 +57,8 @@ the log parser does not need it.
 - **Auto combat log:** automatically turns on `/combatlog` when you enter a raid or dungeon (Options -> Group -> Raid).
 - **Options** have four tabs. *Windows*: what Cooldowns, Mana and My buffs list, their size and behaviour, and one shared look (font,
   texture, names) that each window can replace with its own. *Group*: invites and raid settings. *Loot*: handing out, rolls, window and
-  history. *Menu & bars*. Test mode shows made-up players.
+  history. *Menu & bars*. Test mode, on the Windows tab, shows made-up players in Cooldowns and Mana.
+- **Minimap button:** click for the window, right-click to show or hide the cooldowns.
 
 ## Commands
 
@@ -88,6 +89,7 @@ the log parser does not need it.
 | `/crt rolls reset`, `/crt rolls resume` | Count items won from zero, or continue the raid before |
 | `/crt disband`, `/crt reinvite` | Save and remove the raid (asks once more), bring it back |
 | `/crt sync` | Ask the group for cooldowns |
+| `/crt version` | Your version, and who in the group runs which one. Please add it to bug reports |
 | `/crt clear`, `/crt reset` | Clear tracked data, reset settings |
 
 ## Prep audit
@@ -135,7 +137,7 @@ distance can be taken for one; sweep over the right one. In a fight only mobs in
 **Several people with the addon.** Only one of them, the primary marker, marks automatically: the leader, or whoever pressed
 **Take over** last. **Slave mode** steps back until you take over again. Everyone needs version 2.8, older ones do not take part.
 
-**Marks bar:** a small bar in groups with Re-mark pack, Clear all, automatic on or off, and take over or slave mode.
+**Marks bar:** a small bar for those who can set marks (in a raid the leader and assistants) with Re-mark pack, Clear all, automatic on or off, and take over or slave mode.
 `/crt marks remark`, `clear`, `take` and `slave` do the same, for macros.
 
 ## Blessings
