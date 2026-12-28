@@ -46,7 +46,7 @@ the log parser does not need it.
 - **Loot window and rolls:** its own loot window, main and off-spec rolls, soft reserves, optional +1 and council votes,
   with what everybody wears now and already won this raid (see below).
 - **Loot history:** epic items and tier tokens looted in raids, who got them and how, and who gains most from an item (see below).
-- **Disband and reinvite:** removes everyone and brings the same raid back, with groups, assistants and master loot.
+- **Disband and reinvite:** removes everyone from a party or raid and brings the same group back, with subgroups, assistants and master loot.
   The buttons are on the Invites page.
 - **Warlock summon queue:** the **Summon** page lists group members who type `123` in the group chat. A click on a name targets the player and
   casts Ritual of Summoning, a right-click removes the name. Players close to you leave the list by themselves. The start of a ritual is announced,
@@ -92,7 +92,7 @@ the log parser does not need it.
 | `/crt roll [item]`, `/crt roll 2x [item]` | Open an item for a roll, also one that is in your bags. Without an item: back to the running roll |
 | `/crt rolls` | Soft reserves and the items won this raid |
 | `/crt rolls reset`, `/crt rolls resume` | Count items won from zero, or continue the raid before |
-| `/crt disband`, `/crt reinvite` | Save and remove the raid (asks once more), bring it back |
+| `/crt disband`, `/crt reinvite` | Save and remove the party or raid (asks once more), bring it back |
 | `/crt summon`, `/crt summon clear`, `/crt summon options` | Who asks for a summon, empty the list, its options. `/shelper` does the same |
 | `/crt sync` | Ask the group for cooldowns |
 | `/crt version` | Your version, and who in the group runs which one. Please add it to bug reports |
