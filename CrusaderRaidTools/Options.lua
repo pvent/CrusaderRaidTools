@@ -525,18 +525,19 @@ local function menuPage(p)
     label(0, -48, "Quick bar", true)
     toggle(p, 0, -66, "Show quick bar", "barShown")
     toggle(p, 225, -66, "Lock position", "barLocked")
-    picker(p, 0, -94, "Buttons", "barStyle", function() return STYLES end)
-    picker(p, 225, -94, "Direction", "barLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
-    slider(p, 0, -138, "Button size", "barSize", 18, 44, 2)
-    slider(p, 225, -138, "Background", "barBgAlpha", 0, 1, 0.05, true)
+    toggle(p, 0, -88, "Expandable (right-click)", "barExpandable")
+    picker(p, 0, -116, "Buttons", "barStyle", function() return STYLES end)
+    picker(p, 225, -116, "Direction", "barLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
+    slider(p, 0, -160, "Button size", "barSize", 18, 44, 2)
+    slider(p, 225, -160, "Background", "barBgAlpha", 0, 1, 0.05, true)
 
-    label(0, -184, "Buttons", true)
-    label(0, -202, "On quick bar")
-    label(110, -202, "Text")
-    label(256, -202, "Letter")
-    label(312, -202, "Order")
+    label(0, -206, "Buttons", true)
+    label(0, -224, "On quick bar")
+    label(110, -224, "Text")
+    label(256, -224, "Letter")
+    label(312, -224, "Order")
     for i in ipairs(ns.PAGES) do
-        local y = -218 - (i - 1) * 24
+        local y = -240 - (i - 1) * 24
         local function page() return ns.PageOrder()[i] end
         local box = checkbox(p, 0, y, "", function() return ns.db.barButtons[page().key] ~= false end,
             function(v) ns.db.barButtons[page().key] = v end)
@@ -567,7 +568,7 @@ local function menuPage(p)
         down:SetPoint("TOPLEFT", 356, y)
         down:SetShown(i < #ns.PAGES)
     end
-    label(0, -222 - #ns.PAGES * 24, "Empty a field to get the standard text back. Drag the bar to move it.")
+    label(0, -244 - #ns.PAGES * 24, "Empty a field to get the standard text back. Drag the bar to move it.")
 end
 
 ---------------------------------------------------------------- window

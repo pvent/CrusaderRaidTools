@@ -32,7 +32,7 @@ the log parser does not need it.
 - **Boss assignments:** tanks, healers, interrupts, Misdirection and boss-specific jobs for every raid boss, posted to
   the raid or whispered to each player. **Suggest** fills the standard jobs from the roles in the prep audit.
 - **One window** with a menu on the left: Audit, Check, Assign, Blessings, Marks, Loot, Rolls, Invites, Breaks and Options are pages of it.
-  A small **quick bar** on the screen opens any page directly. Menu and bar can show full text, a letter or icons;
+  A small **quick bar** on the screen opens any page directly, or starts as one expandable button (left-click for the main window, right-click to expand). Menu and bar can show full text, a letter or icons;
   text, letters, order and which buttons are on the bar are set in Options -> Menu & bars.
 - **Bars:** the Bars button on the quick bar turns the cooldowns, Mana, My buffs, the marks bar and the quick bar on or off, and sets where
   each one shows: always, in any group, in a raid group, inside raids, inside dungeons, both, in the open world or never.
@@ -78,7 +78,7 @@ the log parser does not need it.
 | `/crt marks`, `/crt marks packs`, `/crt marks post` | Raid marks, the packs of this raid, or post the kill order |
 | `/crt marks remark`, `clear`, `take`, `slave`, `bar` | Mark the pack again, clear all marks, become the primary marker, slave mode, marks bar on or off |
 | `/crt bars`, `/crt bars all` | Choose which bars show and where, or turn all of them on or off |
-| `/crt menu`, `/crt bar` | Open the window on the last page, show or hide the quick bar (`text`, `short`, `icon`, `lock`) |
+| `/crt menu`, `/crt bar` | Open the window on the last page, show or hide the quick bar (`text`, `short`, `icon`, `lock`, `expand`) |
 | `/crt pulled`, `/crt pulled raid` | Who pulled last, trash included, or post it |
 | `/crt loot` | Loot history and who gains most |
 | `/crt roll [item]`, `/crt roll 2x [item]` | Open an item for a roll, also one that is in your bags. Without an item: back to the running roll |

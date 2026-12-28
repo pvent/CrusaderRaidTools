@@ -114,7 +114,7 @@ ns.DEFAULTS = {
     rollSeconds = 20, rollMS = 100, rollOS = 99, rollAllowOS = true, rollPlusMS = false, rollPlusOS = false, rollCountSR = false, rollTies = true,
     rollCount = true, rollWarning = true, rollPopup = true, rollWho = "ml", rollCouncil = false, rollReset = true,
     markKeep = false, markHover = false, markPacks = false, markSweep = true, markSlave = false, markBar = true, markWhere = "group", markBarOpen = false, markKey = "ALT", markOrder = "skull, cross, moon, square, triangle, diamond, circle, star",
-    barShown = true, barWhere = "always", barLocked = false, barStyle = "text", barLayout = "row", barSize = 26, barBgAlpha = 0.5,
+    barShown = true, barWhere = "always", barLocked = false, barExpandable = false, barExpanded = false, barStyle = "text", barLayout = "row", barSize = 26, barBgAlpha = 0.5,
     menuStyle = "text", lastPage = "audit",
 }
 
