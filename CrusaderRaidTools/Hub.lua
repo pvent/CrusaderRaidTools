@@ -11,6 +11,7 @@ ns.PAGES = {
     { key = "bless", label = "Blessings", short = "P", tip = "Paladin blessings, shared with PallyPower", win = "Blessings", icon = "Interface\\Icons\\Spell_Magic_GreaterBlessingofKings", fn = function() ns.ShowBlessings() end },
     { key = "marks", label = "Marks", short = "M", tip = "Raid marks for players and packs", win = "Marks", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", fn = function() ns.ShowMarks() end },
     { key = "loot", label = "Loot", short = "L", tip = "Loot history and who gains most", win = "Loot", icon = "Interface\\Icons\\INV_Misc_Bag_08", fn = function() ns.ShowLoot() end },
+    { key = "rolls", label = "Rolls", short = "R", tip = "Soft reserves and items won this raid", win = "Rolls", icon = "Interface\\Buttons\\UI-GroupLoot-Dice-Up", fn = function() ns.ShowReserves() end },
     { key = "import", label = "Invites", short = "I", tip = "Invite from Raid-Helper or a list", win = "Import", icon = "Interface\\Icons\\INV_Letter_15", fn = function() ns.ShowImport() end },
     { key = "cc", label = "Breaks", short = "K", tip = "Crowd control breaks", win = "Breaks", icon = "Interface\\Icons\\Spell_Nature_Polymorph", fn = function() ns.ShowBreaks() end },
     { key = "options", label = "Options", short = "O", tip = "Options", win = "Options", icon = "Interface\\Icons\\Trade_Engineering", fn = function() ns.ToggleOptions() end },
@@ -200,11 +201,13 @@ ns.Command("menu", function() ns.ToggleHub() end)
 local BAR_PAD, GAP = 4, 3
 local bar
 local buttons = {}
+local MAIN_PAGE = { key = "main", label = "CRT", short = "C", tip = "Open main window", icon = "Interface\Icons\INV_Misc_Spyglass_03" }
 
 function ns.RefreshBar()
     if not bar then return end
     local style, size, vertical = ns.set.barStyle, ns.set.barSize, ns.set.barLayout == "col"
-    local shown, longest = {}, 0
+    local expandable, expanded = ns.set.barExpandable, ns.set.barExpanded
+    local shown, longest = {}, expandable and #MAIN_PAGE.label or 0
     for _, p in ipairs(ns.PageOrder()) do
         if ns.db.barButtons[p.key] ~= false then
             shown[#shown + 1] = p
@@ -212,20 +215,30 @@ function ns.RefreshBar()
         end
     end
     local width = style == "text" and math.max(40, math.floor(longest * size * 0.27) + 14) or size
-    for i, b in ipairs(buttons) do
-        b:SetShown(shown[i] ~= nil)
-        if shown[i] then
-            b:SetSize(width, size)
-            b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", BAR_PAD + (vertical and 0 or (i - 1) * (width + GAP)), -BAR_PAD - (vertical and (i - 1) * (size + GAP) or 0))
-            b:Draw(shown[i], style, size)
-        end
+    local slot = 0
+    local function place(b, page)
+        slot = slot + 1
+        b:SetSize(width, size)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", BAR_PAD + (vertical and 0 or (slot - 1) * (width + GAP)), -BAR_PAD - (vertical and (slot - 1) * (size + GAP) or 0))
+        b:Draw(page, style, size)
     end
-    local n = math.max(1, #shown)
+    bar.main:SetShown(expandable and true or false)
+    if expandable then
+        MAIN_PAGE.more = expanded and "Right-click: collapse quick bar" or "Right-click: expand quick bar"
+        place(bar.main, MAIN_PAGE)
+    end
+    local showAll = not expandable or expanded
+    for i, b in ipairs(buttons) do
+        local on = showAll and shown[i] ~= nil
+        b:SetShown(on)
+        if on then place(b, shown[i]) end
+    end
+    local n = math.max(1, slot)
     local long = function(one) return n * one + (n - 1) * GAP + BAR_PAD * 2 end
     bar:SetSize(vertical and width + BAR_PAD * 2 or long(width), vertical and long(size) or size + BAR_PAD * 2)
     bar.bg:SetVertexColor(0.05, 0.06, 0.08, ns.set.barBgAlpha)
-    bar.count = #shown
+    bar.count = slot
     ns.RefreshBarShown()
 end
 function ns.RefreshBarShown() if bar then bar:SetShown(ns.PanelOn("bar") and bar.count > 0) end end
@@ -237,6 +250,14 @@ function ns.CreateBar()
     bar.bg:SetAllPoints()
     ns.MakeMovable(bar, bar, "CrusaderRaidToolsBar", function() return ns.set.barLocked end)
     ns.RestorePosition(bar, "CrusaderRaidToolsBar", "TOP", 0, -18)
+    bar.main = ns.PageButton(bar)
+    bar.main:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    bar.main:SetScript("OnClick", function(_, click)
+        if click == "RightButton" then ns.set.barExpanded = not ns.set.barExpanded ns.RefreshBar() else ns.ToggleHub() end
+    end)
+    bar.main:RegisterForDrag("LeftButton")
+    bar.main:SetScript("OnDragStart", bar:GetScript("OnDragStart"))
+    bar.main:SetScript("OnDragStop", bar:GetScript("OnDragStop"))
     for i in ipairs(ns.PAGES) do
         local b = ns.PageButton(bar)
         b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -257,6 +278,8 @@ ns.Command("bar", function(arg)
     elseif arg == "lock" then
         ns.set.barLocked = not ns.set.barLocked
         ns.Say(ns.set.barLocked and "Quick bar locked." or "Quick bar unlocked.")
+    elseif arg == "expand" then
+        ns.set.barExpandable, ns.set.barExpanded = true, not ns.set.barExpanded
     else
         ns.TogglePanel("bar")
     end

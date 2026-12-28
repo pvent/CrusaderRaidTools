@@ -31,8 +31,8 @@ the log parser does not need it.
 - **Prep audit:** how well everybody's gear, enchants and gems fit the raid you are doing (see below).
 - **Boss assignments:** tanks, healers, interrupts, Misdirection and boss-specific jobs for every raid boss, posted to
   the raid or whispered to each player. **Suggest** fills the standard jobs from the roles in the prep audit.
-- **One window** with a menu on the left: Audit, Check, Assign, Blessings, Marks, Loot, Invites, Breaks and Options are pages of it.
-  A small **quick bar** on the screen opens any page directly. Menu and bar can show full text, a letter or icons;
+- **One window** with a menu on the left: Audit, Check, Assign, Blessings, Marks, Loot, Rolls, Invites, Breaks and Options are pages of it.
+  A small **quick bar** on the screen opens any page directly, or starts as one expandable button (left-click for the main window, right-click to expand). Menu and bar can show full text, a letter or icons;
   text, letters, order and which buttons are on the bar are set in Options -> Menu & bars.
 - **Bars:** the Bars button on the quick bar turns the cooldowns, Mana, My buffs, the marks bar and the quick bar on or off, and sets where
   each one shows: always, in any group, in a raid group, inside raids, inside dungeons, both, in the open world or never.
@@ -40,8 +40,11 @@ the log parser does not need it.
 - **Raid marks:** fixed marks on players, the next mark of your kill order on mobs you point at, and automatic
   marks on packs, with an editable list for every raid (see below). All off by default; they need leader or assistant.
 - **Who pulled:** the first contact with a boss, only to you, to the group or off. Also saved in the pull history.
-- **Loot history:** epic items and tier tokens looted in raids, and who gains most from an item (see below).
+- **Loot window and rolls:** its own loot window, main and off-spec rolls, soft reserves, optional +1 and council votes,
+  with what everybody wears now and already won this raid (see below).
+- **Loot history:** epic items and tier tokens looted in raids, who got them and how, and who gains most from an item (see below).
 - **Disband and reinvite:** removes everyone and brings the same raid back, with groups, assistants and master loot.
+  The buttons are on the Invites page.
 - **Group tools (off by default):** invite on a keyword, invite the guild by rank, automatic assist by guild rank
   and for a list of names. You choose where keywords count: whispers, guild, officer, say and yell, or any channel
   by name. Every list is separated by commas.
@@ -49,9 +52,10 @@ the log parser does not need it.
 - **Sync** between everyone who runs the addon, so late joiners get running cooldowns.
 - **Boss pull history** of who was missing consumables or buffs, with kill or wipe and the length.
 - **Unrecognised buffs:** at a boss pull, long buffs on players who seem to lack food or a flask are saved, so missing IDs can be added (`/crt unknown`).
-- **Auto combat log:** automatically turns on `/combatlog` when you enter a raid or dungeon (Options -> Raid).
-- **Options:** Cooldowns, Mana and Buffs have the same pages: what is listed, Look (size, font, colours) and Behaviour
-  (on or off, where it shows, lock). Test mode shows made-up players.
+- **Auto combat log:** automatically turns on `/combatlog` when you enter a raid or dungeon (Options -> Group -> Raid).
+- **Options** have four tabs. *Windows*: what Cooldowns, Mana and My buffs list, their size and behaviour, and one shared look (font,
+  texture, names) that each window can replace with its own. *Group*: invites and raid settings. *Loot*: handing out, rolls, window and
+  history. *Menu & bars*. Test mode shows made-up players.
 
 ## Commands
 
@@ -74,9 +78,12 @@ the log parser does not need it.
 | `/crt marks`, `/crt marks packs`, `/crt marks post` | Raid marks, the packs of this raid, or post the kill order |
 | `/crt marks remark`, `clear`, `take`, `slave`, `bar` | Mark the pack again, clear all marks, become the primary marker, slave mode, marks bar on or off |
 | `/crt bars`, `/crt bars all` | Choose which bars show and where, or turn all of them on or off |
-| `/crt menu`, `/crt bar` | Open the window on the last page, show or hide the quick bar (`text`, `short`, `icon`, `lock`) |
+| `/crt menu`, `/crt bar` | Open the window on the last page, show or hide the quick bar (`text`, `short`, `icon`, `lock`, `expand`) |
 | `/crt pulled`, `/crt pulled raid` | Who pulled last, trash included, or post it |
 | `/crt loot` | Loot history and who gains most |
+| `/crt roll [item]`, `/crt roll 2x [item]` | Open an item for a roll, also one that is in your bags. Without an item: back to the running roll |
+| `/crt rolls` | Soft reserves and the items won this raid |
+| `/crt rolls reset`, `/crt rolls resume` | Count items won from zero, or continue the raid before |
 | `/crt disband`, `/crt reinvite` | Save and remove the raid (asks once more), bring it back |
 | `/crt sync` | Ask the group for cooldowns |
 | `/crt clear`, `/crt reset` | Clear tracked data, reset settings |
@@ -148,15 +155,47 @@ the other client, the server has to pass addon messages between them.
 
 It also says whether others with this addon see the same. Old versions answer only once in 15 seconds, so wait between two tests.
 
-My buffs then lists only the blessings assigned to you (Options -> Buffs). A blessing for a single player is always cast
+My buffs then lists only the blessings assigned to you (Options -> Windows -> My buffs). A blessing for a single player is always cast
 as the single version, so it does not replace the one of the whole class. The mouse wheel changes the assignment.
 
 ## Loot
 
 `/crt loot`. Click an item, or type a name into the lower field, to see whose gear score it raises most. Tier tokens are
-compared with the set piece of each class. In a raid the best three also appear on item tooltips (Options -> Raid).
+compared with the set piece of each class. In a raid the best three also appear on item tooltips (Options -> Loot).
 It uses the gear from the prep audit, so set bonuses and hit caps are not counted. "Last boss" is the boss killed
 before the item dropped, within 30 minutes, so trash loot can be listed under it.
+
+**Won with** shows how an item was won and the roll. **Change** sets another owner or type, or makes the item not count; others with
+the addon get the change too. When you trade an item away, the entry follows by itself, with the roll if the other player rolled for it.
+Trades between two other players are not visible to addons, so change those by hand.
+
+## Rolls
+
+1. **Soft reserves (optional).** On softres.it choose Addon Export, then Gargul, copy everything, paste it on the Rolls page and press **Read**.
+   The CSV and raidres.top exports work too. Type the character name where it differs; it is remembered.
+2. As master looter, click an item in the loot window. The window next to it lists the group: reserves first, then who gains most.
+3. **Roll** (main 1-100, off-spec 1-99) or **Reserved roll**. If there are enough copies for all who reserved it, no roll is needed.
+   Ties are rolled again by themselves.
+4. Press **Give** twice (once, if "Ask for a second click" is changed in Options -> Loot -> Handing out). Click the type first if it should be another one. If the item is not in the open loot window the button says
+   **Record**: it only writes the new owner into the history, and you trade the item yourself.
+
+- **Master loot by itself (off by default).** In Options -> Loot -> Handing out the raid leader can have it set when entering a raid instance,
+  when targeting a raid boss, or both, for himself or a named player, with the lowest quality to hand out. On entering it happens once per
+  raid, so changes by hand stay; targeting a boss turns it on every time it is off.
+- **Bank and disenchant.** Enter the characters in Options -> Loot -> Handing out. As master looter you then get **Bank** and **DE** on
+  every item in the loot window, and both buttons in the distribution window. Press twice to give it, no roll needed. The buttons only
+  show while that character is in the group, and these items never count as a win.
+- **Won this raid** is always shown. Whether fewer wins go first is a choice for main spec and off-spec separately, both off at first.
+- **Gain** is the change in gear score with the item. For an off-spec roll it compares with the off-spec gear seen on that player in the last
+  45 days. If none was seen, it shows how close the item comes to the best of its kind, which says nothing about what they have now.
+- **The raid ends** 10 seconds after you leave the group, and the next one counts from zero. After Disband and Reinvite it continues
+  within two hours. After any other break use **Resume last**.
+- **Who runs it.** The game only lets the master looter hand out items. With "Who can start a roll" set to leader and assistants, an
+  assistant can run the roll and the master looter gives the item from the same list. Every one of them has to set that option.
+- **Council.** Leader and assistants with the addon can vote. Votes are advice and show next to the names.
+- Raiders without the addon just use `/roll`. Those with it get a small window with Main spec, Off-spec and Pass.
+
+Use only one loot addon at a time. To keep another loot window, switch this one off in Options -> Loot and use `/crt roll [item]`.
 
 ## Invite from Raid-Helper
 
@@ -173,6 +212,7 @@ A CSV with a `name` column, or names separated by commas or lines, works too.
 
 Cooldowns survive `/reload` and logging out. WoW only writes saved data at those moments, so **a game
 crash loses anything newer**. After a crash the addon asks other users in the group for running cooldowns.
+The loot history, soft reserves and items won this raid are saved the same way. The history keeps the last 1000 items.
 
 ## Install
 

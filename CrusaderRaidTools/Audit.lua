@@ -6,6 +6,7 @@
 local _, ns = ...
 
 local KEEP_GEAR = 14 * 24 * 3600 -- forget inspected gear after two weeks
+local KEEP_SETS = 45 * 24 * 3600 -- gear per role, to judge off-spec rolls
 
 ---------------------------------------------------------------- content
 
@@ -326,7 +327,7 @@ end
 
 function ns.ItemName(id)
     local text = ns.ITEMS[id] or ns.GEMS[id]
-    return GetItemInfo(id) or text and text:match("([^;]*)$") or ("item " .. id)
+    return GetItemInfo(id) or text and text:match("([^;]*)$") or ns.TOKENS[id] and ns.TOKENS[id].name or ("item " .. id)
 end
 
 function ns.EnchantName(id)
@@ -399,7 +400,17 @@ local function gearCheck(g, role, content)
 end
 
 -- For the loot window. ns.GearCheck(g, role, content) returns the gear share; g = { class, items = { [slot] = "id:enchant:gem..." } }.
-ns.Item, ns.CanUse, ns.GearCheck, ns.EveryItem = item, canUse, gearCheck, everyItem
+ns.Item, ns.CanUse, ns.GearCheck, ns.EveryItem, ns.CLASS_ROLES = item, canUse, gearCheck, everyItem, CLASS_ROLES
+
+-- One item against the best of its kind before this content, for when the rest of the gear is not known.
+function ns.ItemShare(it, role, class, content)
+    local group = it.slot
+    if group == WEAPON then
+        group = it.hand == TWO_HAND and "two" or it.kind == SHIELD and "shield" or it.kind == OFF_HAND and "held" or it.hand == 3 and "off" or "main"
+    end
+    local high = top(best(role, class)[content.ref][group]).score or 0
+    return high > 0 and itemWorth(it, role, group == "off") / high or 0
+end
 
 local function enchantCheck(g, role, content)
     local cells, sum, count = {}, 0, 0
@@ -608,6 +619,10 @@ function ns.CleanGear()
         if type(g) ~= "table" or type(g.items) ~= "table" or not CLASS_ROLES[g.class or ""] or ns.Now() - (g.t or 0) > KEEP_GEAR then
             ns.db.gear[guid] = nil
         end
+    end
+    for guid, sets in pairs(ns.db.gearSets) do
+        for key, g in pairs(sets) do if ns.Now() - (g.t or 0) > KEEP_SETS then sets[key] = nil end end
+        if not next(sets) then ns.db.gearSets[guid] = nil end
     end
 end
 

@@ -83,6 +83,22 @@ end
 
 ---------------------------------------------------------------- saved data
 
+-- Every window has the same settings, so they differ only by a prefix: width, manaWidth, buffWidth.
+function ns.OptionKey(prefix, name)
+    return prefix == "" and name or prefix .. name:sub(1, 1):upper() .. name:sub(2)
+end
+
+-- Copies the shared look to every window without a look of its own, so the windows only read their own settings.
+ns.LOOK = { "font", "texture", "fontSize", "outline", "classNames" }
+function ns.SyncLook()
+    for _, prefix in ipairs({ "", "mana", "buff" }) do
+        for _, name in ipairs(ns.LOOK) do
+            local key = ns.OptionKey(prefix, name)
+            if ns.DEFAULTS[key] ~= nil and not ns.set[ns.OptionKey(prefix, "ownLook")] then ns.set[key] = ns.set[ns.OptionKey("look", name)] end
+        end
+    end
+end
+
 local function initSpells()
     for _, sp in ipairs(ns.SPELLS) do
         ns.byKey[sp.key] = sp
@@ -102,7 +118,7 @@ end
 local function initDB()
     if type(CrusaderRaidToolsDB) ~= "table" then CrusaderRaidToolsDB = {} end
     local db = CrusaderRaidToolsDB
-    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "pally", "manaWatch", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "regroup", "barButtons", "pages", "packs", "settings", "enabled", "order", "pos" }) do
+    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "pally", "manaWatch", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "night", "reserves", "gearSets", "regroup", "barButtons", "pages", "packs", "settings", "enabled", "order", "pos" }) do
         if type(db[field]) ~= "table" then db[field] = {} end
     end
     -- Up to 2.4 the invite keywords were separated by spaces.
@@ -110,6 +126,12 @@ local function initDB()
         local words = db.settings.inviteWords
         if type(words) == "string" and not words:find(",") then db.settings.inviteWords = words:gsub("%s+", ", ") end
         db.commaWords = true
+    end
+    -- Up to 2.12 there was one confirmation setting per loot window.
+    local set = db.settings
+    if set.lootConfirmLoot ~= nil then
+        set.lootConfirm = (set.lootConfirmLoot or set.lootConfirmDist) and "all" or set.lootConfirmDelete and "delete" or "never"
+        set.lootConfirmLoot, set.lootConfirmDist, set.lootConfirmDelete = nil, nil, nil
     end
     for k, v in pairs(ns.DEFAULTS) do
         if type(db.settings[k]) ~= type(v) then db.settings[k] = v end
@@ -127,6 +149,18 @@ local function initDB()
     end
     db.order = order
     ns.db, ns.set = db, db.settings
+    -- Up to 2.12 every window had its own look. The cooldowns become the shared one; windows that differ keep theirs.
+    if not db.sharedLook then
+        for _, name in ipairs(ns.LOOK) do set[ns.OptionKey("look", name)] = set[name] end
+        for _, prefix in ipairs({ "mana", "buff" }) do
+            for _, name in ipairs(ns.LOOK) do
+                local key = ns.OptionKey(prefix, name)
+                if ns.DEFAULTS[key] ~= nil and set[key] ~= set[name] then set[prefix .. "OwnLook"] = true end
+            end
+        end
+        db.sharedLook = true
+    end
+    ns.SyncLook()
     ns.CleanGear()
 
     -- Version 1 stored { [guid] = { [spellId] = { at = epoch } } }.
@@ -403,25 +437,27 @@ end
 
 ---------------------------------------------------------------- sync
 
-local queue, heard = {}, {}
+local queue, urgent, heard = {}, {}, {}
 
 local function channel()
     if IsInRaid() then return "RAID" end
     if IsInGroup() then return "PARTY" end
 end
 
--- prefix: for messages of another addon, such as PallyPower.
-local function send(msg, prefix)
-    if channel() and #queue < 200 then queue[#queue + 1] = { prefix or PREFIX, msg } end
+-- prefix: for messages of another addon, such as PallyPower. first: goes out before everything that waits, for rolls.
+local function send(msg, prefix, first)
+    local list = first and urgent or queue
+    if channel() and #list < 200 then list[#list + 1] = { prefix or PREFIX, msg } end
 end
 
 ns.Send = send
 
 local function flushQueue()
     local ch = channel()
-    if not ch then wipe(queue) return end
-    if queue[1] and C_ChatInfo then
-        local m = table.remove(queue, 1)
+    if not ch then wipe(queue) wipe(urgent) return end
+    local list = urgent[1] and urgent or queue
+    if list[1] and C_ChatInfo then
+        local m = table.remove(list, 1)
         C_ChatInfo.SendAddonMessage(m[1], m[2], ch)
     end
 end
@@ -845,6 +881,7 @@ for name, fn in pairs({
     help = function()
         ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list] | buffs | mana [post, edit] | cc | unknown | invite | import | words | log | history | sync | clear | reset")
         ns.Say("Raid leading: /crt assign | bless [test, post] | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite")
+        ns.Say("Loot: /crt roll [item] | rolls [reset, resume]. As master looter, click an item in the loot window.")
         ns.Say("Window: /crt menu | bar [text, short, icon, lock] | bars [all]")
     end,
 }) do commands[name] = fn end

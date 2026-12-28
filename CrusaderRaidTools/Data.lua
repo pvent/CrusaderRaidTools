@@ -91,6 +91,9 @@ ns.DEFAULTS = {
     showUnknown = false, hideReady = false, hideOffline = false, readyFirst = true,
     readyText = "Ready", announceCasts = "off", readyCheck = true, autoCombatLog = true, showTargets = true, trackOils = true, onlyMine = false, minimap = true, minimapAngle = 210,
     ccBreaks = "self",
+    -- Shared by the cooldowns, Mana and My buffs, except for windows with a look of their own (see ns.SyncLook).
+    lookFont = "Friz Quadrata", lookTexture = "Flat", lookFontSize = 12, lookOutline = false, lookClassNames = true,
+    ownLook = false, manaOwnLook = false, buffOwnLook = false,
     -- My buffs and Mana have the same settings as the cooldowns above, with their own prefix (see ns.OptionKey).
     buffList = true, buffWhere = "group", buffLocked = false, buffPally = true, buffSoon = 3, buffHideFar = false,
     buffWidth = 170, buffRowHeight = 20, buffSpacing = 1, buffMaxRows = 15, buffScale = 1, buffFontSize = 12, buffFont = "Friz Quadrata",
@@ -106,9 +109,12 @@ ns.DEFAULTS = {
     inviteWhisper = true, inviteGuild = true, inviteOfficer = false, inviteSay = false, inviteChannels = "",
     inviteGuildOnly = true, inviteRank = 3, autoAssist = false, assistRank = 1, assistNames = "",
     auditContent = "AUTO", auditEveryone = false,
-    pullAnnounce = "self", lootLog = true, lootTooltip = true,
+    pullAnnounce = "self", lootLog = true, lootTooltip = true, lootTrade = true,
+    lootWindow = true, lootAnnounce = false, lootScale = 1, lootDE = "", lootBank = "", lootAutoML = false, lootBossML = false, lootML = "", lootThreshold = 0, lootConfirm = "all",
+    rollSeconds = 20, rollMS = 100, rollOS = 99, rollAllowOS = true, rollPlusMS = false, rollPlusOS = false, rollCountSR = false, rollTies = true,
+    rollCount = true, rollWarning = true, rollPopup = true, rollWho = "ml", rollCouncil = false, rollReset = true,
     markKeep = false, markHover = false, markPacks = false, markSweep = true, markSlave = false, markBar = true, markWhere = "group", markBarOpen = false, markKey = "ALT", markOrder = "skull, cross, moon, square, triangle, diamond, circle, star",
-    barShown = true, barWhere = "always", barLocked = false, barStyle = "text", barLayout = "row", barSize = 26, barBgAlpha = 0.5,
+    barShown = true, barWhere = "always", barLocked = false, barExpandable = false, barExpanded = false, barStyle = "text", barLayout = "row", barSize = 26, barBgAlpha = 0.5,
     menuStyle = "text", lastPage = "audit",
 }
 
