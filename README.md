@@ -12,7 +12,8 @@ the log parser does not need it.
   out of combat), used the spell, or runs this addon too.
 - **Raid check** for food, flask or elixirs, weapon oils, raid buffs and every blessing separately, with
   "has/possible" per player. It opens on a ready check. **Only my buffs** lists who needs a buff you can cast.
-  Other players' oils are known only if you were near when they applied them; otherwise it shows `?`.
+  Other players' oils are known if they run this addon too or you were near when they applied them; otherwise it shows `?`. Players out of your range are filled in by the group: those with this addon tell their own buffs, food and flasks, and for the others
+  anybody with the addon who is near them tells what he sees. "Too far away" is left only when nobody with the addon sees that player.
 - **Who it was used on:** Soulstone, Innervate, Divine Intervention, Blessing of Protection, Lay on Hands,
   Pain Suppression, Power Infusion, Fear Ward, Misdirection and Rebirth show `Caster > Target`.
 - **My buffs list:** a small list of players who miss a buff you can cast, or have under 3 minutes left.
@@ -31,10 +32,10 @@ the log parser does not need it.
 - **Prep audit:** how well everybody's gear, enchants and gems fit the raid you are doing (see below).
 - **Boss assignments:** tanks, healers, interrupts, Misdirection and boss-specific jobs for every raid boss, posted to
   the raid or whispered to each player. **Suggest** fills the standard jobs from the roles in the prep audit.
-- **One window** with a menu on the left: Audit, Check, Assign, Blessings, Marks, Loot, Rolls, Invites, Breaks and Options are pages of it.
+- **One window** with a menu on the left: Audit, Check, Assign, Blessings, Marks, Loot, Rolls, Invites, Summon, Breaks and Options are pages of it.
 - **Quick bar:** a small bar on the screen for things you do often: import soft reserves or a roster, invite the guild, disband, reinvite,
-  loot history, audit and My buffs. Eight more can be added, such as a ready check. The first button, CRT, opens the window. The bar can
-  also be that one button, with the rest after a right-click. Which buttons show, their text, letter and order are set in
+  loot history, audit and My buffs. Nine more can be added, such as a ready check or Summon. The first button, CRT, opens the window. The bar can
+  also be that one button, with the rest after a right-click. Which buttons show, their icon, text, letter and order are set in
   Options -> Menu & bars, as full text, a letter or icons. Disband and Invite ask once more. New users start with the one button.
 - **Bars:** `/crt bars`, or a Bars button you can add to the quick bar, turns the cooldowns, Mana, My buffs, the marks bar and the quick bar on or off, and sets where
   each one shows: always, in any group, in a raid group, inside raids, inside dungeons, both, in the open world or never.
@@ -47,6 +48,10 @@ the log parser does not need it.
 - **Loot history:** epic items and tier tokens looted in raids, who got them and how, and who gains most from an item (see below).
 - **Disband and reinvite:** removes everyone and brings the same raid back, with groups, assistants and master loot.
   The buttons are on the Invites page.
+- **Warlock summon queue:** the **Summon** page lists group members who type `123` in the group chat. A click on a name targets the player and
+  casts Ritual of Summoning, a right-click removes the name. Players close to you leave the list by themselves. The start of a ritual is announced,
+  and other warlocks with this addon or SummonHelper see who is being summoned. Keywords, range, texts and where they go are set in Options -> Summon.
+  The list is kept across `/reload`. In combat it still collects names, but the game does not allow the clicks. It replaces the SummonHelper addon, so switch that one off.
 - **Group tools (off by default):** invite on a keyword, invite the guild by rank, automatic assist by guild rank
   and for a list of names. You choose where keywords count: whispers, guild, officer, say and yell, or any channel
   by name. Every list is separated by commas.
@@ -55,9 +60,9 @@ the log parser does not need it.
 - **Boss pull history** of who was missing consumables or buffs, with kill or wipe and the length.
 - **Unrecognised buffs:** at a boss pull, long buffs on players who seem to lack food or a flask are saved, so missing IDs can be added (`/crt unknown`).
 - **Auto combat log:** automatically turns on `/combatlog` when you enter a raid or dungeon (Options -> Group -> Raid).
-- **Options** have four tabs. *Windows*: what Cooldowns, Mana and My buffs list, their size and behaviour, and one shared look (font,
+- **Options** have five tabs. *Windows*: what Cooldowns, Mana and My buffs list, their size and behaviour, and one shared look (font,
   texture, names) that each window can replace with its own. *Group*: invites and raid settings. *Loot*: handing out, rolls, window and
-  history. *Menu & bars*. Test mode, on the Windows tab, shows made-up players in Cooldowns and Mana.
+  history. *Summon*. *Menu & bars*. Test mode, on the Windows tab, shows made-up players in Cooldowns and Mana.
 - **Minimap button:** click for the window, right-click to show or hide the cooldowns.
 
 ## Commands
@@ -76,7 +81,7 @@ the log parser does not need it.
 | `/crt invite` | Invite online guild members of the chosen rank (asks once more) |
 | `/crt import` | Invite from Raid-Helper or a list of names |
 | `/crt words inv, invite me` | Change the invite keywords |
-| `/crt audit`, `/crt audit target`, `/crt audit list` | Prep audit window, inspect your target, list the result in your own chat |
+| `/crt audit`, `/crt audit target`, `/crt audit <name>`, `/crt audit list`, `/crt audit read` | Prep audit window, details of your target or of a player, list the result in your own chat, test reading your target |
 | `/crt assign`, `/crt assign post` | Boss assignments, or post the current boss |
 | `/crt marks`, `/crt marks packs`, `/crt marks post` | Raid marks, the packs of this raid, or post the kill order |
 | `/crt marks remark`, `clear`, `take`, `slave`, `bar` | Mark the pack again, clear all marks, become the primary marker, slave mode, marks bar on or off |
@@ -88,15 +93,19 @@ the log parser does not need it.
 | `/crt rolls` | Soft reserves and the items won this raid |
 | `/crt rolls reset`, `/crt rolls resume` | Count items won from zero, or continue the raid before |
 | `/crt disband`, `/crt reinvite` | Save and remove the raid (asks once more), bring it back |
+| `/crt summon`, `/crt summon clear`, `/crt summon options` | Who asks for a summon, empty the list, its options. `/shelper` does the same |
 | `/crt sync` | Ask the group for cooldowns |
 | `/crt version` | Your version, and who in the group runs which one. Please add it to bug reports |
 | `/crt clear`, `/crt reset` | Clear tracked data, reset settings |
 
 ## Prep audit
 
-`/crt audit`, or the button in the raid check window. It needs every player inspected once (close by, out of combat);
-that happens by itself, one player every two seconds. Gear is kept for two weeks, so you can also look at it outside the raid.
+`/crt audit`, or the button in the raid check window. Gear is kept for two weeks, so you can also look at it outside the raid.
 
+- **Players with this addon (2.16 or newer)** send their own gear, enchants, gems and talents to the group, on joining and after every change
+  outside combat. That is always complete, at any distance.
+- **Everybody else** is inspected by whoever with the addon is within about 28 yards, out of combat, and the result goes to the others. The work is shared.
+- Something missing? Target the player and type `/crt audit read`: it says what the game shows and what is saved.
 - **Content:** follows the raid you are in, or the last one you were in. The arrows choose another one: T4, T5,
   Zul'Aman, T6 or Sunwell.
 - **Fit** is gear 65%, enchants 20% and gems 15%. 100% means the best a player could have on the first night of that
@@ -104,9 +113,16 @@ that happens by itself, one player every two seconds. Gear is kept for two weeks
 - **Gear** compares the stats of each item, weighted for the role, with the best item available before that content.
   Item level is not used, so a crafted piece that is still the best counts as the best. Hover a cell to see
   the comparison and how long the item stays good.
-- **Enchants** and **Gems** have their own tabs: missing, cheap or good.
+- **Enchants** and **Gems** have their own tabs: missing, weak, fine or good. *Fine* is a strong weapon enchant although another one is better for the role. The gems show as icons, with the empty sockets.
+- **Where is it?** Hover a score for all items behind it, or *What to fix* for every problem with its slot. Click a player for the
+  **details window**: each item with its gear score, enchant and gems. **Only what to fix** hides the rest, the arrows go to the next player.
 - The role comes from talents and gear. Click it to change it.
-- **Post missing to group** and **Whisper missing** only mention missing enchants and empty sockets, never the verdict.
+- **?** is a slot the inspect gave no answer for. It is not counted, and tried again while the player is close. **none** is a slot that was
+  empty three times in a row. Druids are only judged like that outside their forms.
+- **Post**, **Post weak**, **Post full** and **Whisper to each** name every problem with its slot. Choose what **Post** tells (missing, weak enchants, weak gems, weak gear) and
+  where: raid or party, raid warning, officer or guild chat, your own chat, or a channel you are in. **Post weak** posts only the extra smaller issues
+  (weak enchants, weak gems, weak gear and warnings, skipping missing enchants and empty sockets); **Post full** always includes everything.
+  In a channel the game wants one click per line. The verdict is never posted. The same settings are in Options -> Group -> Audit.
 
 It does not count set bonuses, hit caps or whether a meta gem is active. Trinket procs are averages and some are
 estimates. It measures preparation, not how well somebody plays.
@@ -183,7 +199,8 @@ Trades between two other players are not visible to addons, so change those by h
 4. Press **Give** twice (once, if "Ask for a second click" is changed in Options -> Loot -> Handing out). Click the type first if it should be another one. If the item is not in the open loot window the button says
    **Record**: it only writes the new owner into the history, and you trade the item yourself.
 
-- **Quick loot (on by default).** Picks up everything that does not need to be handed out as fast as possible and skips showing the loot window when nothing is left to assign. Hold the game's auto-loot key to open the window anyway, or toggle it in Options -> Loot -> Window & history.
+- **Quick loot (on by default).** Picks up everything that does not need to be handed out as fast as possible and skips showing the loot window when nothing is left to assign. It follows the game's Auto Loot setting. Hold the game's auto-loot key (Shift) or switch quick loot off in Options -> Loot -> Window & history to see the loot window fade in.
+- **Look.** Options -> Loot -> Look sets size, font, background, rows and where the loot window opens, with a preview.
 - **Master loot by itself (off by default).** In Options -> Loot -> Handing out the raid leader can have it set when entering a raid instance,
   when targeting a raid boss, or both, for himself or a named player, with the lowest quality to hand out. On entering it happens once per
   raid, so changes by hand stay; targeting a boss turns it on every time it is off.

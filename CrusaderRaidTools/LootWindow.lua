@@ -14,7 +14,8 @@ local function panel(name, title, width, height)
     f:SetSize(width, height)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
-    ns.Fill(f, "BACKGROUND", 0.06, 0.07, 0.09, 0.97):SetAllPoints()
+    f.bg = ns.Fill(f, "BACKGROUND", 0.06, 0.07, 0.09, 0.97)
+    f.bg:SetAllPoints()
     f.head = CreateFrame("Frame", nil, f)
     f.head:SetPoint("TOPLEFT")
     f.head:SetPoint("TOPRIGHT")
@@ -103,11 +104,16 @@ end
 
 ---------------------------------------------------------------- the loot window
 
-local LW, LROW, LMAX = 290, 36, 16
+local LMAX = 16
 local loot
 local lootRows = {}
 local announced = {} -- [corpse] = true
 local dist
+local preview -- made-up items for the options: { name, quality, note, icon }
+local PREVIEW = {
+    { "Bladefist's Breadth", 4, "|cffffb34dReserved:|r Mage, Rogue", "INV_Jewelry_Necklace_01" }, { "Netherweave Cloth", 1, "", "INV_Misc_Note_01" },
+    { "Dragonspine Trophy", 4, "|cff808080click to distribute|r", "INV_Misc_Bone_01" }, { "Super Mana Potion", 1, "", "INV_Potion_76" }, { "12 Gold 5 Silver", 0, "", "INV_Misc_Coin_01" },
+}
 
 local function lootInfo(slot)
     local texture, name, quantity, a, b = GetLootSlotInfo(slot)
@@ -151,8 +157,66 @@ local function announceLoot()
     return #items
 end
 
+local function paintRow(row, hover)
+    if hover then row.bg:SetVertexColor(0.24, 0.42, 0.55, 1) return end
+    row.bg:SetVertexColor(row.on and 0.16 or 0.1, row.on and 0.3 or 0.12, row.on and 0.4 or 0.15, row.on and 1 or ns.set.lootRowAlpha)
+end
+
+-- Size, font and background from the options.
+local function styleLoot()
+    local s = ns.set
+    local h, font, flags = s.lootRowHeight, ns.MediaPath(ns.FONTS, "font", s.lootFont), s.lootOutline and "OUTLINE" or ""
+    local notes = s.lootNotes and h >= 28 -- lower rows only have room for the name
+    loot:SetScale(s.lootScale)
+    loot:SetWidth(s.lootWidth)
+    loot.bg:SetVertexColor(0.06, 0.07, 0.09, s.lootBgAlpha)
+    for i, row in ipairs(lootRows) do
+        row:SetSize(s.lootWidth - 8, h)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 4, -28 - (i - 1) * (h + s.lootSpacing))
+        row.bar:SetSize(2, h)
+        row.bar:SetShown(s.lootQualityBar)
+        row.icon:SetSize(h - 4, h - 4)
+        row.name:SetFont(font, s.lootFontSize, flags)
+        row.note:SetFont(font, math.max(8, s.lootFontSize - 2), flags)
+        row.count:SetFont(font, math.max(8, s.lootFontSize - 1), "OUTLINE")
+        row.name:ClearAllPoints()
+        if notes then row.name:SetPoint("TOPLEFT", h + 6, -4) else row.name:SetPoint("LEFT", h + 6, 0) end
+        row.note:ClearAllPoints()
+        row.note:SetPoint("BOTTOMLEFT", h + 6, 4)
+        row.note:SetShown(notes)
+    end
+    return h, notes
+end
+
+local function drawPreview(h)
+    for i, row in ipairs(lootRows) do
+        local item = PREVIEW[i]
+        row:SetShown(item ~= nil)
+        if item then
+            local c = ITEM_QUALITY_COLORS[item[2]] or { r = 1, g = 1, b = 1 }
+            row.slot, row.link, row.on = nil, nil, false
+            row.icon:SetTexture("Interface\\Icons\\" .. item[4])
+            row.count:SetText(i == 2 and 4 or "")
+            row.name:SetText(item[1])
+            row.name:SetTextColor(c.r, c.g, c.b)
+            row.name:SetWidth(ns.set.lootWidth - h - 20)
+            row.note:SetText(item[3])
+            row.note:SetWidth(ns.set.lootWidth - h - 20)
+            row.bar:SetVertexColor(c.r, c.g, c.b, 1)
+            for _, b in ipairs(row.quick) do b:Hide() end
+            paintRow(row)
+        end
+    end
+    loot.post:Hide()
+    loot.page:Hide()
+    loot:SetHeight(30 + #PREVIEW * (h + ns.set.lootSpacing))
+end
+
 local function drawLoot()
     if not loot or not loot:IsShown() then return end
+    local h, notes = styleLoot()
+    if preview then drawPreview(h) return end
     local s, shown, manual = ns.Session(), 0, false
     for slot = 1, GetNumLootItems() do
         local texture, name, quantity, quality = lootInfo(slot)
@@ -181,19 +245,21 @@ local function drawLoot()
                     right = right + 38
                 end
             end
-            row.note:SetWidth(LW - LROW - 20 - right)
+            row.note:SetWidth(math.max(20, ns.set.lootWidth - h - 20 - right))
+            row.name:SetWidth(math.max(20, ns.set.lootWidth - h - 20 - (notes and 0 or right)))
             row.on = s and s.mine and id == s.id
-            row.bg:SetVertexColor(row.on and 0.16 or 0.1, row.on and 0.3 or 0.12, row.on and 0.4 or 0.15, 1)
+            paintRow(row)
             row:Show()
         end
     end
     for i = shown + 1, LMAX do lootRows[i]:Hide() end
     loot.post:SetShown(manual and true or false)
     loot.page:SetShown(manual and true or false)
-    loot:SetHeight(28 + math.max(1, shown) * (LROW + 2) + (manual and 26 or 2))
+    loot:SetHeight(28 + math.max(1, shown) * (h + ns.set.lootSpacing) + (manual and 26 or 2))
 end
 
 local function lootClick(row)
+    if preview then return end
     if not row.link then LootSlot(row.slot) return end
     if IsModifiedClick() and HandleModifiedItemClick(row.link) then return end
     if not handedOut(row.slot) then LootSlot(row.slot) return end
@@ -202,31 +268,23 @@ local function lootClick(row)
 end
 
 local function createLoot()
-    loot = panel("CrusaderRaidToolsLootFrame", "Loot", LW, 100)
+    loot = panel("CrusaderRaidToolsLootFrame", "Loot", ns.set.lootWidth, 100)
     ns.MakeMovable(loot, loot.head, "CrusaderRaidToolsLootFrame")
     ns.RestorePosition(loot, "CrusaderRaidToolsLootFrame", "TOPLEFT", 60, -160)
     for i = 1, LMAX do
         local row = CreateFrame("Button", nil, loot)
-        row:SetSize(LW - 8, LROW)
-        row:SetPoint("TOPLEFT", 4, -28 - (i - 1) * (LROW + 2))
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         row.bg = ns.Fill(row, "BACKGROUND", 0.1, 0.12, 0.15, 1)
         row.bg:SetAllPoints()
         row.bar = ns.Fill(row, "ARTWORK", 1, 1, 1, 1)
-        row.bar:SetSize(2, LROW)
         row.bar:SetPoint("LEFT")
         row.icon = row:CreateTexture(nil, "ARTWORK")
-        row.icon:SetSize(LROW - 4, LROW - 4)
         row.icon:SetPoint("LEFT", 4, 0)
         row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
         row.count = ns.Text(row, 11, "RIGHT")
         row.count:SetPoint("BOTTOMRIGHT", row.icon, -1, 1)
         row.name = ns.Text(row, 12)
-        row.name:SetPoint("TOPLEFT", LROW + 6, -4)
-        row.name:SetWidth(LW - LROW - 20)
         row.note = ns.Text(row, 10)
-        row.note:SetPoint("BOTTOMLEFT", LROW + 6, 4)
-        row.note:SetWidth(LW - LROW - 20)
         row.quick = {}
         for n, def in ipairs({ { "DE", "DE" }, { "BANK", "Bank" } }) do
             local b
@@ -242,7 +300,7 @@ local function createLoot()
         end
         row:SetScript("OnClick", lootClick)
         row:SetScript("OnEnter", function()
-            row.bg:SetVertexColor(0.24, 0.42, 0.55, 1)
+            paintRow(row, true)
             if row.link then
                 GameTooltip:SetOwner(row, "ANCHOR_LEFT")
                 GameTooltip:SetLootItem(row.slot)
@@ -250,7 +308,7 @@ local function createLoot()
             end
         end)
         row:SetScript("OnLeave", function()
-            row.bg:SetVertexColor(row.on and 0.16 or 0.1, row.on and 0.3 or 0.12, row.on and 0.4 or 0.15, 1)
+            paintRow(row)
             GameTooltip:Hide()
         end)
         lootRows[i] = row
@@ -259,7 +317,12 @@ local function createLoot()
     loot.post:SetPoint("BOTTOMLEFT", 4, 4)
     loot.page = ns.TextButton(loot, "Loot history", 90, function() ns.ShowLoot() end)
     loot.page:SetPoint("BOTTOMRIGHT", -4, 4)
-    loot:SetScript("OnHide", function() CloseLoot() end)
+    loot:SetScript("OnHide", function() if preview then preview = nil else CloseLoot() end end)
+    loot:SetScript("OnUpdate", function(self, dt)
+        if not self.fade then return end
+        self.fade = self.fade + dt / 0.14
+        if self.fade >= 1 then self:SetAlpha(1) self.fade = nil else self:SetAlpha(self.fade) end
+    end)
     if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = "CrusaderRaidToolsLootFrame" end
 end
 
@@ -298,6 +361,7 @@ local function hasManualLoot()
 end
 
 -- Picks up everything that does not need to be handed out; returns true if nothing needs the window.
+-- Follows the game's Auto Loot setting and its toggle key.
 local function quickLoot(flag)
     if not ns.set.lootQuick or not autoLootOn(flag) then return false end
     local count = GetNumLootItems()
@@ -315,21 +379,40 @@ end
 local function showLoot()
     if not ns.set.lootWindow or not lootOpen or GetNumLootItems() == 0 then return end
     if not loot then createLoot() end
+    preview = nil
     loot:SetScale(ns.set.lootScale)
-    if GetCVar("lootUnderMouse") == "1" then
+    local at = ns.set.lootOpenAt
+    if at == "mouse" or at == "game" and GetCVar("lootUnderMouse") == "1" then
         local x, y = GetCursorPosition()
         local scale = loot:GetEffectiveScale()
         loot:ClearAllPoints()
         loot:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale - 30, y / scale + 30)
+    else
+        ns.RestorePosition(loot, "CrusaderRaidToolsLootFrame", "TOPLEFT", 60, -160)
     end
     loot.title:SetText(UnitExists("target") and UnitIsDead("target") and UnitName("target") or "Loot")
+    loot:SetAlpha(0)
+    loot.fade = 0
+    loot:Show()
+    drawLoot()
+end
+
+-- For the Look page of the options.
+function ns.PreviewLoot()
+    if lootOpen then return end
+    if not loot then createLoot() end
+    if loot:IsShown() then loot:Hide() return end
+    preview = true
+    ns.RestorePosition(loot, "CrusaderRaidToolsLootFrame", "TOPLEFT", 60, -160)
+    loot.title:SetText("Loot, preview")
+    loot:SetAlpha(1)
+    loot.fade = nil
     loot:Show()
     drawLoot()
 end
 
 ns.On("LOOT_READY", function(autoLoot)
-    if GetNumLootItems() == 0 then return end
-    quickLoot(autoLoot)
+    if GetNumLootItems() > 0 then quickLoot(autoLoot) end
 end)
 
 ns.On("LOOT_OPENED", function(autoLoot)

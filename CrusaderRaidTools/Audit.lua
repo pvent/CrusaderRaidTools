@@ -284,22 +284,29 @@ local SHIELD_ENCHANTS = { 2654, 1071, 2655, 2653 }
 
 -- Average worth of enchants that work by chance, and of those whose use is not a stat.
 local PROCS = { [2673] = "A45E12", [3225] = "N330", [1900] = "T30", [963] = "W15", [2674] = "m9H20", [2613] = "M15", [2723] = "Q4", [2724] = "C28" }
+local MELEE_PROCS = { [2673] = true, [3225] = true, [1900] = true } -- never trigger on a hunter's shots
+-- The big weapon enchants: not weak just because another one is better for the role.
+local STRONG = { [2669] = true, [2670] = true, [2667] = true, [2671] = true, [2672] = true, [2343] = true, [2673] = true, [3225] = true }
 local USEFUL = { [2939] = true, [2940] = true, [2621] = true } -- run speed, less threat
 
--- Is the enchant fine for this content? Returns its share of the best one, 1 when there is nothing to compare.
+-- Is the enchant fine for this content? Returns its share of the best one, 1 when there is nothing to compare, and the best one.
 local function enchantShare(id, options, role)
     if USEFUL[id] and not (id == 2621 and role.kind == "tank") then return 1 end
     local function value(e)
+        if role.kind == "ranged" and MELEE_PROCS[e] then return 0 end
         local text = PROCS[e] or ns.ENCHANTS[e] and ns.ENCHANTS[e]:match("^([^;]*)")
         return text and worth(text, role)
     end
-    local high = 0
-    for _, e in ipairs(options) do high = math.max(high, value(e) or 0) end
+    local high, top = 0, nil
+    for _, e in ipairs(options) do
+        local v = value(e) or 0
+        if v > high then high, top = v, e end
+    end
     local mine = value(id)
-    if not mine then return nil end -- not in the list, so not judged
+    if not mine then return nil, top end -- not in the list, so not judged
     -- Casters gain nothing from a cloak enchant beyond a little stamina; do not call that weak.
     if high < gemUnit(role) / 4 then return 1 end
-    return math.min(1, mine / high)
+    return math.min(1, mine / high), top
 end
 
 local METAS = { -- useful for: c caster, h healer, m melee and ranged, t tank
@@ -352,7 +359,12 @@ local function lastsUntil(score, reference)
     return last
 end
 
-local function gearCheck(g, role, content)
+-- An inspect can leave slots out. A slot counts as empty only after several looks (see ns.ReadGear).
+local LOOKS = 3
+local function knownEmpty(g, slot) return g.miss ~= nil and (g.miss[slot] or 0) >= LOOKS end
+
+-- strict: slots that were never seen are left out of the score instead of counting as empty.
+local function gearCheck(g, role, content, strict)
     local tables = best(role, g.class)
     local tops = tables[content.ref]
     local cells, sum, need = {}, 0, 0
@@ -363,7 +375,8 @@ local function gearCheck(g, role, content)
     local function cell(i, mine, reference, it, refItem, refItem2)
         -- Item data not loaded, or caught without a weapon (disarmed, swapping): not seen is not the same as bad.
         local slot = ns.AUDIT_SLOTS[i].slot
-        if not it and (g.items[slot] or slot == 16) then
+        local half = slot == 16 and it and it.hand ~= TWO_HAND and not g.items[17] -- an off hand may be missing
+        if not it and (g.items[slot] or slot == 16) or strict and (not it and not knownEmpty(g, slot) or half and not knownEmpty(g, 17)) then
             cells[i] = { unseen = true, ref = refItem, ref2 = refItem2 }
             return
         end
@@ -426,13 +439,14 @@ local function enchantCheck(g, role, content)
         end
         if options and record then
             local _, id = fields(record)
-            local c = { id = id }
+            local share, top = enchantShare(id, options, role)
+            local c = { id = id, best = top, share = share }
             if id == 0 then
                 c.state, c.score = "missing", 0
             else
-                local share = enchantShare(id, options, role)
                 if share == nil then c.state, c.score = "unknown", 0.7
                 elseif share >= content.good then c.state, c.score = "good", 1
+                elseif STRONG[id] and share >= 0.6 then c.state, c.score = "fine", share
                 else c.state, c.score = "weak", math.max(0.3, share) end
             end
             cells[i], sum, count = c, sum + c.score, count + 1
@@ -448,13 +462,16 @@ local function gemCheck(g, role, content)
         local it = record and item(record)
         if it then
             local _, _, gems = fields(record)
-            local c = { filled = 0, total = #it.sockets, gems = {}, score = 0 }
-            for _, id in ipairs(gems) do
+            local c = { filled = 0, total = #it.sockets, gems = {}, list = {}, score = 0 } -- list: every socket in order, also empty ones
+            for n, id in ipairs(gems) do
                 if id > 0 then
                     local score, problem = gemScore(id, role, content)
                     c.filled, c.score = c.filled + 1, c.score + score
                     c.gems[#c.gems + 1] = { id = id, problem = problem }
+                    c.list[#c.list + 1] = c.gems[#c.gems]
                     c.weak = c.weak or problem ~= nil
+                elseif n <= #it.sockets then
+                    c.list[#c.list + 1] = { socket = it.sockets:sub(n, n) }
                 end
             end
             c.total = math.max(c.total, c.filled)
@@ -512,7 +529,9 @@ end
 -- Everything about one player for one content.
 function ns.AuditGear(g, role, content)
     local r = { g = g, role = role, content = content, issues = {} }
-    r.gear, r.slots = gearCheck(g, role, content)
+    r.gear, r.slots = gearCheck(g, role, content, true)
+    r.unseen = 0
+    for _, c in pairs(r.slots) do if c.unseen then r.unseen = r.unseen + 1 end end
     r.enchants, r.enchantCells = enchantCheck(g, role, content)
     r.gems, r.gemCells, r.sockets = gemCheck(g, role, content)
     r.total = weigh(r.gear, r.enchants, r.gems)
@@ -525,31 +544,40 @@ function ns.AuditGear(g, role, content)
         if it and (tonumber(it.stats:match("x([%d%.]+)")) or 0) >= 20 then r.resist = r.resist + 1 end
     end
 
-    local missing, weak, empty, poor, low = {}, {}, 0, 0, {}
+    -- findings: every problem with its place, { kind, i = index in ns.AUDIT_SLOTS, id, n, problem, share }.
+    -- extra: what is not about one item. issues: all of it as short texts.
+    r.findings, r.extra = {}, {}
+    local places = {}
+    local function found(kind, i, f)
+        f.kind, f.i = kind, i
+        r.findings[#r.findings + 1] = f
+        places[kind] = places[kind] or {}
+        local list, label = places[kind], ns.AUDIT_SLOTS[i].label:lower()
+        if list[#list] ~= label then list[#list + 1] = label end
+    end
     for i, s in ipairs(ns.AUDIT_SLOTS) do
         local e, c, slot = r.enchantCells[i], r.gemCells[i], r.slots[i]
-        if e and e.state == "missing" then missing[#missing + 1] = s.label:lower() end
-        if e and e.state == "weak" then weak[#weak + 1] = s.label:lower() end
-        if c then
-            empty = empty + c.total - c.filled
-            for _, gem in ipairs(c.gems) do if gem.problem then poor = poor + 1 end end
+        if slot and slot.share and slot.share < 0.7 then found("gear", i, { id = slot.it and slot.it.id, share = slot.share }) end
+        if e and e.state == "missing" then found("missing", i, { best = e.best }) end
+        if e and e.state == "weak" then found("enchant", i, { id = e.id, best = e.best }) end
+        if c and c.filled < c.total then found("socket", i, { n = c.total - c.filled }) end
+        local same = {}
+        for _, gem in ipairs(c and c.gems or EMPTY) do
+            if gem.problem then
+                if same[gem.id] then same[gem.id].n = same[gem.id].n + 1
+                else
+                    same[gem.id] = { id = gem.id, n = 1, problem = gem.problem }
+                    found("gem", i, same[gem.id])
+                end
+            end
         end
-        if slot and slot.share and slot.share < 0.7 then low[#low + 1] = { s.label:lower(), slot.share } end
     end
-    table.sort(low, function(a, b) return a[2] < b[2] end)
-    r.missing, r.weak, r.empty, r.poor, r.low = missing, weak, empty, poor, low
-    local function note(text) r.issues[#r.issues + 1] = text end
-    if r.critGap then note("can be crit, " .. r.critGap .. " defense short") end
-    if #missing > 0 then note("no enchant: " .. table.concat(missing, ", ")) end
-    if empty > 0 then note(empty .. (empty == 1 and " empty socket" or " empty sockets")) end
-    if r.resist >= 2 then note(r.resist .. " pieces of resistance gear on") end
-    if #low > 0 then
-        local names = {}
-        for i = 1, math.min(3, #low) do names[i] = low[i][1] end
-        note("weak gear: " .. table.concat(names, ", "))
+    if r.critGap then r.extra[#r.extra + 1] = "can be crit, " .. r.critGap .. " defense short" end
+    if r.resist >= 2 then r.extra[#r.extra + 1] = r.resist .. " pieces of resistance gear on" end
+    for _, text in ipairs(r.extra) do r.issues[#r.issues + 1] = text end
+    for _, k in ipairs({ { "missing", "no enchant" }, { "socket", "empty socket" }, { "gear", "weak gear" }, { "enchant", "weak enchant" }, { "gem", "weak gem" } }) do
+        if places[k[1]] then r.issues[#r.issues + 1] = k[2] .. ": " .. table.concat(places[k[1]], ", ") end
     end
-    if #weak > 0 then note("cheap enchant: " .. table.concat(weak, ", ")) end
-    if poor > 0 then note(poor .. (poor == 1 and " poor gem" or " poor gems")) end
     return r
 end
 
@@ -586,14 +614,27 @@ end
 
 ---------------------------------------------------------------- reading gear
 
-local SLOTS_TO_READ = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
+ns.GEAR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
 
--- Reads what a unit wears. Returns false while the client is still loading some of it.
+-- Whether the forms of a druid hide items from an inspect is not certain, so nothing is called empty while in one.
+local FORMS = { [768] = true, [783] = true, [5487] = true, [9634] = true, [24858] = true, [33891] = true, [33943] = true, [40120] = true, [1066] = true }
+local function inForm(unit)
+    for i = 1, 40 do
+        local name, _, _, _, _, _, _, _, _, id = UnitBuff(unit, i)
+        if not name then return false end
+        if FORMS[id] then return true end
+    end
+    return false
+end
+
+-- Reads what a unit wears. Returns false while some of it is not certain: then look again.
+-- A slot without an answer keeps the item seen before, and is only taken as empty after LOOKS looks.
 function ns.ReadGear(unit, guid, points)
     local _, class = UnitClass(unit)
     if not CLASS_ROLES[class or ""] or UnitGUID(unit) ~= guid then return false end
-    local items, count, complete = {}, 0, true
-    for _, slot in ipairs(SLOTS_TO_READ) do
+    if ns.OwnGear(guid) then return true end -- his own addon knows better than an inspect
+    local items, count, complete, absent = {}, 0, true, {}
+    for _, slot in ipairs(ns.GEAR_SLOTS) do
         local link = GetInventoryItemLink(unit, slot)
         local record = link and link:match("item:(%d+:[%-%d:]*)")
         if record then
@@ -601,17 +642,55 @@ function ns.ReadGear(unit, guid, points)
             for value in (record .. ":"):gmatch("([^:]*):") do parts[#parts + 1] = value ~= "" and value or "0" end
             items[slot] = table.concat(parts, ":", 1, math.min(7, #parts))
             count = count + 1
-        elseif GetInventoryItemID and GetInventoryItemID(unit, slot) then
-            complete = false
+        else
+            local id = GetInventoryItemID and GetInventoryItemID(unit, slot)
+            if id then GetItemInfo(id) end -- worn but not loaded: this asks for it
+            absent[slot] = id and "loading" or "nothing"
         end
     end
     if count == 0 then return false end
     local old = ns.db.gear[guid]
-    -- Disarmed or in the middle of a swap: keep the weapons seen before.
-    if not items[16] and old then items[16], items[17] = old.items[16], items[17] or old.items[17] end
-    ns.db.gear[guid] = { name = ns.ShortName(UnitName(unit)), class = class, t = ns.Now(), items = items,
+    local before, miss, now = old and old.miss or {}, {}, ns.Now()
+    local own, form = UnitIsUnit(unit, "player"), class == "DRUID" and inForm(unit)
+    local counts = not old or not old.missAt or now - old.missAt >= 8 -- several answers to one inspect are one look
+    local main = items[16] and item(items[16])
+    for slot, why in pairs(absent) do
+        if slot == 17 and main and main.hand == TWO_HAND then miss[slot] = LOOKS
+        else
+            miss[slot] = before[slot] or 0
+            if why == "nothing" then
+                if own then miss[slot] = LOOKS elseif counts and not form then miss[slot] = math.min(LOOKS, miss[slot] + 1) end
+            end
+            if miss[slot] < LOOKS or slot == 16 then items[slot] = old and old.items[slot] end -- 16: disarmed or in a swap
+            if miss[slot] < LOOKS then complete = false end
+        end
+    end
+    ns.db.gear[guid] = { name = ns.ShortName(UnitName(unit)), class = class, t = now, items = items,
+        miss = miss, missAt = counts and now or old.missAt, open = not complete or nil,
         points = points or old and old.points or nil }
     return complete
+end
+
+-- "/crt audit read": what the game itself tells about the target, to find out why something is missing.
+function ns.AuditProbe()
+    local guid, name = UnitGUID("target"), UnitName("target")
+    if not UnitIsPlayer("target") then ns.Say("Target a player first.") return end
+    if not UnitIsUnit("target", "player") then ns.InspectTarget() end
+    C_Timer.After(3, function()
+        if UnitGUID("target") ~= guid then ns.Say("Keep the target for three seconds.") return end
+        local seen, loading, nothing = 0, {}, {}
+        for _, slot in ipairs(ns.GEAR_SLOTS) do
+            if GetInventoryItemLink("target", slot) then seen = seen + 1
+            elseif GetInventoryItemID and GetInventoryItemID("target", slot) then loading[#loading + 1] = slot
+            else nothing[#nothing + 1] = slot end
+        end
+        local g = ns.db.gear[guid]
+        local stored = 0
+        for _ in pairs(g and g.items or EMPTY) do stored = stored + 1 end
+        ns.Say(string.format("%s: %d items shown by the game, loading: %s, no answer: %s, in a form: %s, saved here: %d (%s)", name, seen,
+            #loading > 0 and table.concat(loading, " ") or "none", #nothing > 0 and table.concat(nothing, " ") or "none", inForm("target") and "yes" or "no",
+            stored, not g and "nothing yet" or g.src == "own" and "from his own addon" or g.by and "inspected by " .. g.by or "inspected by you"))
+    end)
 end
 
 function ns.CleanGear()
@@ -628,21 +707,25 @@ end
 
 ---------------------------------------------------------------- the whole group
 
+-- One player, or nil if never inspected.
+function ns.AuditOne(guid)
+    local g, content = ns.db.gear[guid], ns.AuditContent()
+    if not g then return end
+    local role, why = ns.AuditRole(g, content)
+    local r = ns.AuditGear(g, role, content)
+    r.guid, r.m, r.why = guid, ns.byGuid[guid], why
+    return r
+end
+
 -- Results, best first, then players without gear data. everyone: also players inspected earlier.
 function ns.Audit(everyone)
     local content, out, seen = ns.AuditContent(), {}, {}
-    local function add(g, m)
-        local role, why = ns.AuditRole(g, content)
-        local r = ns.AuditGear(g, role, content)
-        r.m, r.why = m, why
-        out[#out + 1] = r
-    end
     for _, m in ipairs(ns.roster) do
         seen[m.guid] = true
-        if ns.db.gear[m.guid] then add(ns.db.gear[m.guid], m) else out[#out + 1] = { m = m, none = true, total = -1 } end
+        out[#out + 1] = ns.AuditOne(m.guid) or { m = m, guid = m.guid, none = true, total = -1 }
     end
     if everyone then
-        for guid, g in pairs(ns.db.gear) do if not seen[guid] then add(g) end end
+        for guid in pairs(ns.db.gear) do if not seen[guid] then out[#out + 1] = ns.AuditOne(guid) end end
     end
     table.sort(out, function(a, b)
         if a.total ~= b.total then return a.total > b.total end

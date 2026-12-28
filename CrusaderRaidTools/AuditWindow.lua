@@ -10,14 +10,9 @@ local win
 local view, offset, rows, results = "overview", 0, {}, {}
 local content, why
 
-local RED, YELLOW, GREEN, BLUE, GREY = { 0.95, 0.4, 0.35 }, { 0.95, 0.8, 0.35 }, { 0.4, 0.85, 0.45 }, { 0.31, 0.76, 0.97 }, { 0.5, 0.54, 0.6 }
-
-local function percent(value) return string.format("%d%%", value * 100 + 0.5) end
-
-local function shareColour(value)
-    if value >= 1 then return BLUE elseif value >= 0.9 then return GREEN elseif value >= 0.7 then return YELLOW end
-    return RED
-end
+local A = ns.audit
+local RED, YELLOW, GREEN, GREY = A.RED, A.YELLOW, A.GREEN, A.GREY
+local percent, shareColour, line = A.Percent, A.ShareColour, A.Line
 
 ---------------------------------------------------------------- what a cell says
 
@@ -38,7 +33,7 @@ local function overviewCell(r, i)
     if i == 3 then return r.gems and percent(r.gems) or "", shareColour(r.gems or 1) end
     if i == 4 then return readiness(r, "food") elseif i == 5 then return readiness(r, "flask") end
     if i == 6 then return r.verdict.label, { r.verdict.r, r.verdict.g, r.verdict.b } end
-    return #r.issues > 0 and table.concat(r.issues, "; ") or "nothing", { 0.75, 0.8, 0.86 }
+    return A.Summary(r), A.SOFT
 end
 
 local function gearCell(r, i)
@@ -47,28 +42,27 @@ local function gearCell(r, i)
     if c.with then return c.it and "<" or "", GREY end
     if c.unseen then return "?", GREY end
     if c.empty then return "none", RED end
-    return percent(c.share), shareColour(c.share)
+    return A.Icon(A.ItemId(r, i), 12) .. percent(c.share), shareColour(c.share)
 end
 
-local ENCHANT = { good = { "ok", GREEN }, weak = { "cheap", YELLOW }, missing = { "none", RED }, unknown = { "?", GREY } }
 local function enchantCell(r, i)
     local c = r.enchantCells[i]
     if not c then return "", GREY end
-    return ENCHANT[c.state][1], ENCHANT[c.state][2]
+    return A.Icon(A.ItemId(r, i), 12) .. A.ENCHANT[c.state][1], A.ENCHANT[c.state][2]
 end
 
 local function gemCell(r, i)
     local c = r.gemCells[i]
     if not c then return "", GREY end
-    return c.filled .. "/" .. c.total, c.filled < c.total and RED or c.weak and YELLOW or GREEN
+    return A.GemIcons(c, #c.list > 3 and 9 or 12), GREEN
 end
 
 local VIEWS = {
     { key = "overview", label = "Overview", cell = overviewCell },
     { key = "gear", label = "Gear", cell = gearCell, total = "gear",
-        hint = "100% is the best item from before this content. Blue is above that. Hover for the comparison." },
-    { key = "enchants", label = "Enchants", cell = enchantCell, total = "enchants", hint = "Cheap: an enchant, but well below the best one for the role." },
-    { key = "gems", label = "Gems", cell = gemCell, total = "gems", hint = "Filled and total sockets. Yellow: low quality, or stats the role does not use." },
+        hint = "100% is the best item from before this content. Blue is above that. Hover for the comparison, click for all details." },
+    { key = "enchants", label = "Enchants", cell = enchantCell, total = "enchants", hint = "Weak: well below the best one for the role. Fine: strong, but another one is better. Hover for the best one, click for all details." },
+    { key = "gems", label = "Gems", cell = gemCell, total = "gems", hint = "The gems themselves. ! is low quality, or stats the role does not use. Hover for names, click for all details." },
 }
 local function current()
     for _, v in ipairs(VIEWS) do if v.key == view then return v end end
@@ -76,42 +70,28 @@ end
 
 ---------------------------------------------------------------- tooltips
 
-local function line(text, colour) GameTooltip:AddLine(text, colour and colour[1] or 1, colour and colour[2] or 1, colour and colour[3] or 1, true) end
-
-local function playerTooltip(r)
+-- what: "all", "gear", "enchants", "gems" or "issues".
+local function playerTooltip(r, what)
     line(r.g.name .. " - " .. r.role.label)
-    line("Fit " .. percent(r.total) .. " for " .. content.label .. ": gear counts 65%, enchants 20%, gems 15%.", { 0.75, 0.8, 0.86 })
-    line("Role from: " .. r.why .. ". Click the role to change it.", GREY)
-    line("Inspected " .. date("%d %b %H:%M", r.g.t) .. (r.m and "" or ", not in the group"), GREY)
-    for _, issue in ipairs(r.issues) do line("- " .. issue, YELLOW) end
+    if what == "all" then line("Fit " .. percent(r.total) .. " for " .. content.label .. ": gear counts 65%, enchants 20%, gems 15%.", A.SOFT) end
+    if what == "issues" then A.IssueList(r) else A.ItemList(r, what) end
+    if what == "all" then
+        for _, text in ipairs(r.extra) do line(text, RED) end
+        line(A.Source(r.g) .. (r.m and "" or ", not in the group"), GREY)
+    end
+    line("Click for the details window.", GREY)
+end
+
+local function roleTooltip(r)
+    line(r.g.name .. " - " .. r.role.label)
+    line("Role from: " .. r.why .. ". Click to change it.", GREY)
 end
 
 local function slotTooltip(r, i)
-    local slot = ns.AUDIT_SLOTS[i]
-    line(r.g.name .. ": " .. slot.label)
-    if view == "gear" then
-        local c = r.slots[i]
-        if not c then return end
-        if c.with then line("Counted together with the main hand.", GREY) if c.it then line(c.it.name) end return end
-        if c.it then
-            line((GetItemInfo(c.it.id) or c.it.name) .. (c.it.crafted and " |cff999999(crafted)|r" or ""))
-        elseif c.unseen then
-            line("Not seen yet, so not counted. Rescan to try again.", GREY)
-        end
-        if c.share then line(percent(c.share) .. " of the best item from before this content:", shareColour(c.share)) end
-        if c.ref then line(ns.ItemName(c.ref.id) .. (c.ref.crafted and " (crafted)" or "") .. (c.ref2 and " + " .. ns.ItemName(c.ref2.id) or ""), BLUE) end
-        if c.last then line("As good as new up to " .. c.last.label .. ".", GREEN) end
-    elseif view == "enchants" then
-        local c = r.enchantCells[i]
-        if not c then return end
-        line(c.state == "missing" and "Not enchanted" or ns.EnchantName(c.id), ENCHANT[c.state][2])
-        if c.state == "unknown" then line("This enchant is not in the list, so it is not judged.", GREY) end
-    else
-        local c = r.gemCells[i]
-        if not c then return end
-        for _, gem in ipairs(c.gems) do line(ns.ItemName(gem.id) .. (gem.problem and " - " .. gem.problem or ""), gem.problem and YELLOW or GREEN) end
-        if c.filled < c.total then line(c.total - c.filled .. " empty", RED) end
-    end
+    local id = A.ItemId(r, i)
+    line(r.g.name .. ": " .. ns.AUDIT_SLOTS[i].label)
+    if id then line(A.Icon(id, 16) .. " " .. ns.ItemName(id)) end
+    if view == "gear" then A.GearLines(r, i) elseif view == "enchants" then A.EnchantLines(r, i) else A.GemLines(r, i) end
 end
 
 ---------------------------------------------------------------- telling others
@@ -125,38 +105,6 @@ function ns.ChatLines(label, names)
     end
     out[#out + 1] = text
     return out
-end
-
--- Only what can be fixed before the raid. Who has to be carried stays on your own screen.
-local function post()
-    local enchants, sockets = {}, {}
-    for _, r in ipairs(results) do
-        if r.m and not r.none then
-            if #r.missing > 0 then enchants[#enchants + 1] = r.g.name .. " (" .. table.concat(r.missing, ", ") .. ")" end
-            if r.empty > 0 then sockets[#sockets + 1] = r.g.name .. " (" .. r.empty .. ")" end
-        end
-    end
-    local out = {}
-    if #enchants > 0 then for _, l in ipairs(ns.ChatLines("Not enchanted", enchants)) do out[#out + 1] = l end end
-    if #sockets > 0 then for _, l in ipairs(ns.ChatLines("Empty sockets", sockets)) do out[#out + 1] = l end end
-    if #out == 0 then out[1] = "Everything is enchanted and gemmed." end
-    ns.Chat(out)
-end
-
-local function whisper()
-    local count = 0
-    for _, r in ipairs(results) do
-        if r.m and not r.none and not r.m.isPlayer and r.m.online then
-            local need = {}
-            if #r.missing > 0 then need[#need + 1] = "an enchant on " .. table.concat(r.missing, ", ") end
-            if r.empty > 0 then need[#need + 1] = r.empty .. (r.empty == 1 and " gem" or " gems") end
-            if #need > 0 then
-                ns.Chat({ "Before the raid you still need " .. table.concat(need, " and ") .. "." }, "WHISPER", r.m.name)
-                count = count + 1
-            end
-        end
-    end
-    ns.Say("Whispered " .. count .. " player(s).")
 end
 
 function ns.AuditSummary()
@@ -181,7 +129,10 @@ local function hover(cell)
     local r = cell.row.entry
     if not r or r.none then return end
     GameTooltip:SetOwner(cell, "ANCHOR_RIGHT")
-    if cell.index and view ~= "overview" then slotTooltip(r, cell.index) else playerTooltip(r) end
+    if cell == cell.row.role then roleTooltip(r)
+    elseif cell.index and view ~= "overview" then slotTooltip(r, cell.index)
+    elseif cell.index then playerTooltip(r, ({ "gear", "enchants", "gems", "issues", "issues", "all", "issues" })[cell.index])
+    else playerTooltip(r, view == "overview" and "all" or view) end
     GameTooltip:Show()
 end
 
@@ -195,6 +146,7 @@ local function newCell(row, x, width, index)
     cell.text:SetPoint("RIGHT", -2, 0)
     cell:SetScript("OnEnter", hover)
     cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    cell:SetScript("OnClick", function() if row.entry then ns.ShowAuditDetails(row.entry.guid) end end)
     return cell
 end
 
@@ -275,22 +227,32 @@ local function draw()
     win.fitHead:SetText(v.total and "Total" or "Fit")
     win.content:SetText((ns.set.auditContent == "AUTO" and "Auto: " or "") .. content.label .. (why ~= "chosen" and " |cff999999(" .. why .. ")|r" or ""))
     win.everyone.text:SetText(ns.set.auditEveryone and "Group and saved" or "Group only")
+    for _, b in ipairs(win.kinds) do
+        local on = ns.set[b.key]
+        b.text:SetTextColor(on and 0.31 or 0.5, on and 0.76 or 0.54, on and 0.97 or 0.6)
+    end
+    win.to:SetText(A.TargetLabel())
+    win.post.text:SetText(A.PostLabel(win.post))
+    win.postWeak.text:SetText(A.PostLabel(win.postWeak, "Post weak"))
+    win.postFull.text:SetText(A.PostLabel(win.postFull, "Post full"))
 
-    local sum, seen, counts = 0, 0, {}
+    local sum, seen, counts, own = 0, 0, {}, 0
     for _, r in ipairs(results) do
         if not r.none then
             sum, seen = sum + r.total, seen + 1
+            if r.g.src == "own" then own = own + 1 end
             counts[r.verdict.label] = (counts[r.verdict.label] or 0) + 1
         end
     end
     local parts = {}
     for _, verdict in ipairs(ns.VERDICTS) do parts[#parts + 1] = (counts[verdict.label] or 0) .. " " .. verdict.label:lower() end
-    win.total:SetText(seen == 0 and "Nobody inspected yet." or string.format("Average %s of %d inspected: %s%s", percent(sum / seen), seen, table.concat(parts, ", "),
+    win.total:SetText(seen == 0 and "Nobody inspected yet." or string.format("Average %s of %d known (%d sent by their own addon): %s%s", percent(sum / seen), seen, own, table.concat(parts, ", "),
         #results > ROWS and ". Scroll for more." or "."))
-    win.hint:SetText(v.hint or "Fit looks at gear, enchants and gems, not at how well somebody plays. Hover a name for details.")
+    win.hint:SetText(v.hint or "Fit looks at gear, enchants and gems, not at how well somebody plays. Hover a score for the items behind it, click for the details window.")
 end
 
 function ns.RefreshAudit()
+    ns.RefreshAuditDetails()
     if not win or not win:IsShown() then return end
     results = ns.Audit(ns.set.auditEveryone)
     content, why = ns.AuditContent()
@@ -309,7 +271,7 @@ local function stepContent(delta)
 end
 
 local function create()
-    win = ns.Window("CrusaderRaidToolsAudit", "Prep audit", WIDTH, 96 + ROWS * ROW_H + 66)
+    win = ns.Window("CrusaderRaidToolsAudit", "Prep audit", WIDTH, 96 + ROWS * ROW_H + 92)
     win.tabs = {}
     for i, v in ipairs(VIEWS) do
         win.tabs[i] = ns.TextButton(win, v.label, 78, function() view = v.key draw() end)
@@ -350,17 +312,15 @@ local function create()
     win.hint:SetTextColor(0.6, 0.66, 0.72)
 
     win.total = ns.Text(win, 11)
-    win.total:SetPoint("BOTTOMLEFT", 12, 38)
+    win.total:SetPoint("BOTTOMLEFT", 12, 64)
     win.total:SetTextColor(0.75, 0.8, 0.86)
     local buttons = {
         { "Rescan", 70, function()
-            local near, total = ns.Rescan()
-            ns.Say(string.format("Inspecting again: %d of %d are close enough now, the others follow when you are near them.", near, total))
+            local near, total, own = ns.Rescan()
+            ns.Say(string.format("%d send their gear themselves. Inspecting the others: %d of %d are close enough now, the rest follows when somebody with the addon is near them.", own, near, total))
         end },
-        { "Inspect target", 100, function() ns.InspectTarget() end },
+        { "Details of target", 110, function() ns.AuditTarget() end },
         { "List in my chat", 100, function() ns.AuditSummary() end },
-        { "Post missing to group", 140, post },
-        { "Whisper missing", 110, whisper },
     }
     local last
     for _, b in ipairs(buttons) do
@@ -368,6 +328,39 @@ local function create()
         if last then button:SetPoint("LEFT", last, "RIGHT", 6, 0) else button:SetPoint("BOTTOMLEFT", 10, 10) end
         last = button
     end
+
+    -- What to tell, and where. Verdicts are never posted.
+    local label = ns.Text(win, 11)
+    label:SetPoint("BOTTOMLEFT", 12, 41)
+    label:SetTextColor(0.6, 0.66, 0.72)
+    label:SetText("Tell about")
+    win.kinds = {}
+    x = 74
+    for i, k in ipairs(A.KINDS) do
+        local width = i == 1 and 64 or i == 2 and 100 or 80
+        local b = ns.TextButton(win, k.label, width, function()
+            ns.set[k.key] = not ns.set[k.key]
+            A.ForgetPost()
+            draw()
+        end)
+        b.key = k.key
+        b:SetPoint("BOTTOMLEFT", x, 36)
+        win.kinds[i] = b
+        x = x + width + 4
+    end
+    local function target(delta) A.StepTarget(delta) A.ForgetPost() draw() ns.RefreshAuditDetails() end
+    ns.TextButton(win, "<", 20, function() target(-1) end):SetPoint("BOTTOMLEFT", 430, 36)
+    ns.TextButton(win, ">", 20, function() target(1) end):SetPoint("BOTTOMLEFT", 604, 36)
+    win.to = ns.Text(win, 12, "CENTER")
+    win.to:SetPoint("BOTTOMLEFT", 454, 40)
+    win.to:SetWidth(146)
+    win.post = ns.TextButton(win, "Post", 82, function(b) A.Post(b, "all", function() return A.GroupLines(results) end) end)
+    win.post:SetPoint("BOTTOMLEFT", 632, 36)
+    win.postWeak = ns.TextButton(win, "Post weak", 78, function(b) A.Post(b, "weak", function() return A.GroupLines(results, "weak") end, "Post weak", true) end)
+    win.postWeak:SetPoint("LEFT", win.post, "RIGHT", 6, 0)
+    win.postFull = ns.TextButton(win, "Post full", 74, function(b) A.Post(b, "full", function() return A.GroupLines(results, "full") end, "Post full", true) end)
+    win.postFull:SetPoint("LEFT", win.postWeak, "RIGHT", 6, 0)
+    ns.TextButton(win, "Whisper to each", 106, function() A.WhisperAll(results) end):SetPoint("LEFT", win.postFull, "RIGHT", 6, 0)
     win:EnableMouseWheel(true)
     win:SetScript("OnMouseWheel", function(_, delta)
         offset = offset - delta * 3

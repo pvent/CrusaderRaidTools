@@ -16,6 +16,8 @@ local function changed()
     ns.RefreshBars()
     ns.ApplyLootWindow()
     ns.LootChanged()
+    ns.RefreshSummon()
+    ns.RefreshAuditDetails()
     if ns.minimapButton then ns.minimapButton:SetShown(ns.set.minimap) end
 end
 
@@ -199,13 +201,13 @@ local function textLook(p, prefix, y)
 end
 
 local function sharedLookPage(p)
-    heading(p, 0, "For Cooldowns, Mana and My buffs")
+    heading(p, 0, "For Cooldowns, Mana, My buffs and the loot window")
     local y = textLook(p, "look", -22)
     heading(p, y - 16, "Windows with a look of their own")
-    for i, w in ipairs({ { "", "Cooldowns" }, { "mana", "Mana" }, { "buff", "My buffs" } }) do
+    for i, w in ipairs({ { "", "Cooldowns" }, { "mana", "Mana" }, { "buff", "My buffs" }, { "loot", "Loot" } }) do
         local key = ns.OptionKey(w[1], "ownLook")
-        checkbox(p, (i - 1) * 140, y - 36, w[2], function() return ns.set[key] end, function(v) ns.set[key] = v ns.SyncLook() ns.RefreshOptions() end)
-            :SetWidth(130)
+        checkbox(p, (i - 1) * 115, y - 36, w[2], function() return ns.set[key] end, function(v) ns.set[key] = v ns.SyncLook() ns.RefreshOptions() end)
+            :SetWidth(110)
     end
     hint(p, y - 64, "A ticked window ignores the settings above; set it on its own Look page. Sizes, backgrounds and bar strength are always set per window there.")
 end
@@ -214,13 +216,15 @@ local function looksPage(prefix)
     return function(p)
         local y = flow(p, prefix, 0, 42, {
             { "Overall scale", "scale", 0.5, 2, 0.05, true }, { prefix == "buff" and "Most rows" or "Rows per column", "maxRows", 5, 40, 1 },
-            { "Row width", "width", 120, 400, 5 }, { "Row height", "rowHeight", 12, 36, 1 },
+            { prefix == "loot" and "Width" or "Row width", "width", prefix == "loot" and 220 or 120, prefix == "loot" and 450 or 400, 5 },
+            { "Row height", "rowHeight", prefix == "loot" and 20 or 12, prefix == "loot" and 48 or 36, 1 },
             { "Space between rows", "spacing", 0, 10, 1 }, { "Space between spells", "groupGap", 0, 20, 1 },
             { "Window background", "bgAlpha", 0, 1, 0.05, true }, { "Row background", "rowAlpha", 0, 1, 0.05, true },
             { "Bar strength", "barAlpha", 0, 1, 0.05, true },
         }, flowSlider)
         y = flow(p, prefix, y - 2, 24, {
             { "Bars", "showBars" }, { "Spell name above each group", "groupHeaders" }, { "Title bar", "showTitle" }, { "Grow upwards", "growUp" },
+            { "Quality colour on the left", "qualityBar" }, { "Reserves and hints under the name", "notes" },
         }, flowToggle) - 8
         local own = ns.OptionKey(prefix, "ownLook")
         checkbox(p, 0, y, "Own font, texture and names", function() return ns.set[own] end, function(v) ns.set[own] = v ns.SyncLook() ns.RefreshOptions() end)
@@ -429,6 +433,36 @@ local function groupPage(p)
     info:SetText("Inviting needs leader or assistant, giving assist needs leader. Assist is given once per raid, so you can take it away again.")
 end
 
+local function summonRequests(p)
+    heading(p, 0, "Who gets on the list")
+    toggle(p, 0, -20, "Collect summon requests", "summonOn")
+    toggle(p, 225, -20, "Open the page on a request", "summonPopup")
+    toggle(p, 0, -44, "Also listen to whispers", "summonWhispers")
+    field(p, 0, -74, "Keywords, separated by commas (123, summon)", function() return ns.set.summonWords end, function(v)
+        ns.set.summonWords = table.concat(ns.SplitList(v:lower()), ", ")
+    end, 425)
+    hint(p, -114, "Only players of your group count. A keyword has to stand alone: 123 pls works, 1234 does not. The page never opens in a fight or in place of another page; then you get a line in your chat.")
+    heading(p, -170, "Who leaves the list by himself")
+    picker(p, 0, -190, "Closer than", "summonRange", function() return { { 30, "30 yards" }, { 50, "50 yards" }, { 0, "Nobody" } } end)
+    hint(p, -236, "Players who left the group are dropped as well, and everybody after an hour.")
+    ns.TextButton(p, "Open the summon list", 200, function() ns.ShowSummon() end):SetPoint("TOPLEFT", 0, -276)
+    hint(p, -308, "Only warlocks collect requests. Summoning still needs a soul shard and two helpers.")
+end
+
+local function summonMessages(p)
+    heading(p, 0, "When my ritual starts, tell")
+    toggle(p, 0, -20, "The player, by whisper", "summonAnnounceWhisper")
+    toggle(p, 225, -20, "The raid or party", "summonAnnounceRaid")
+    toggle(p, 0, -44, "Everybody near, with say", "summonAnnounceSay")
+    toggle(p, 225, -44, "Everybody around, with yell", "summonAnnounceYell")
+    local function text(y, label, key)
+        field(p, 0, y, label, function() return ns.set[key] end, function(v) ns.set[key] = v ~= "" and v or ns.DEFAULTS[key] end, 425)
+    end
+    text(-78, "Text for raid, say and yell (%s is the name of the player)", "summonText")
+    text(-120, "Text of the whisper", "summonWhisperText")
+    hint(p, -164, "Each ritual is announced once. Empty a text to get the standard one back.")
+end
+
 local function raidPage(p)
     local TO = function() return { { "off", "Off" }, { "self", "Only to me" }, { "group", "To the group" } } end
     heading(p, 0, "Chat messages")
@@ -448,6 +482,17 @@ local function raidPage(p)
     local more = hint(p, -270, "Players, kill order, packs and automatic marking are set on the Marks page.")
     more:SetPoint("TOPLEFT", 225, -264)
     more:SetWidth(205)
+end
+
+local function auditPage(p)
+    heading(p, 0, "What to post and whisper")
+    for i, k in ipairs(ns.audit.KINDS) do toggle(p, (i - 1) % 2 * 225, -20 - math.floor((i - 1) / 2) * 24, k.long, k.key) end
+    hint(p, -72, "Every problem is named with its slot, for example: chest: Bold Living Ruby (wrong stats). The verdict on a player is never posted.")
+    heading(p, -116, "Where")
+    picker(p, 0, -136, "Post to", "auditPostTo", ns.audit.Targets)
+    hint(p, -182, "Your own channels are in the list while you are in them. For those the game wants a click per line, so the button then counts the lines that are left.")
+    ns.TextButton(p, "Open the audit", 200, function() ns.ShowAudit() end):SetPoint("TOPLEFT", 0, -232)
+    hint(p, -264, "The same choices are at the bottom of the Audit page.")
 end
 
 local function choices(...)
@@ -478,8 +523,7 @@ local function lootWindowPage(p)
     toggle(p, 0, -20, "Use this addon's loot window", "lootWindow")
     toggle(p, 225, -20, "Post boss loot when I open it", "lootAnnounce")
     toggle(p, 0, -44, "Quick loot (pick up at once)", "lootQuick")
-    slider(p, 0, -74, "Scale", "lootScale", 0.6, 1.6, 0.05, true)
-    hint(p, -116, "The window opens at the mouse if the game option for that is on; otherwise drag it by its title. Quick loot picks up everything that does not need to be handed out and skips the window. Switch the window off if another addon shows the loot.")
+    hint(p, -72, "Quick loot follows the game's Auto Loot setting: when it is on, everything that does not need to be handed out is picked up without showing the window. Hold the auto loot key (Shift) or switch quick loot off to see the window fade in. Switch the window off if another addon shows the loot.")
     heading(p, -172, "History")
     toggle(p, 0, -192, "Save epic loot in raids", "lootLog")
     toggle(p, 225, -192, "Best for whom, on item tooltips", "lootTooltip")
@@ -487,6 +531,13 @@ local function lootWindowPage(p)
     toggle(p, 225, -216, "Count from zero after each raid", "rollReset")
     hint(p, -244, "A raid is over when you have left the group for 10 seconds. After Disband and Reinvite it continues by itself. "
         .. "Start fresh and Resume last are on the Rolls page. The history itself is never cleared.")
+end
+
+local function lootLookPage(p)
+    looksPage("loot")(p)
+    picker(p, 0, -330, "Where it opens", "lootOpenAt", function() return { { "game", "As the game option says" }, { "mouse", "At the mouse" }, { "fixed", "Where I left it" } } end)
+    ns.TextButton(p, "Preview on or off", 200, function() ns.PreviewLoot() end):SetPoint("TOPLEFT", 225, -344)
+    hint(p, -376, "The preview shows made-up items next to this window and follows every change. Drag it by its title to set where it opens. The scale also counts for the window that hands out items.")
 end
 
 local function rollPage(p)
@@ -514,9 +565,9 @@ end
 -- Texts and order of the window's menu ("pages") or the quick bar ("quick"), which also has a checkbox per button.
 local function itemList(p, store, top, height)
     local count = #ns.PageOrder(store)
-    for i, col in ipairs({ store == "quick" and "Shown" or "Page", "Text", "Letter", "Order" }) do
+    for i, col in ipairs({ store == "quick" and "Shown" or "Page", "Text", "Letter", "Order", "Icon" }) do
         local fs = ns.Text(p, 11)
-        fs:SetPoint("TOPLEFT", ({ 0, 110, 256, 312 })[i], top)
+        fs:SetPoint("TOPLEFT", ({ 0, 110, 256, 312, 416 })[i], top)
         fs:SetTextColor(0.7, 0.76, 0.82)
         fs:SetText(col)
     end
@@ -550,6 +601,24 @@ local function itemList(p, store, top, height)
         text(110, 136, "label", 12)
         text(256, 44, "short", 2)
         local function move(delta) ns.MovePage(store, i, delta) ns.RefreshOptions() changed() end
+        local pick = CreateFrame("Button", nil, p)
+        pick:SetSize(height - 2, height - 2)
+        pick:SetPoint("TOPLEFT", 418, y)
+        local tex = pick:CreateTexture(nil, "ARTWORK")
+        tex:SetAllPoints()
+        local function redraw() ns.RefreshOptions() changed() end
+        pick:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        pick:SetScript("OnClick", function(_, click)
+            if click == "RightButton" then ns.SetPageText(item(), "icon", "") redraw() else ns.PickIcon(item(), win, redraw) end
+        end)
+        pick:SetScript("OnEnter", function()
+            GameTooltip:SetOwner(pick, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Click: choose an icon", 1, 1, 1)
+            GameTooltip:AddLine("Right-click: standard icon", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        pick:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        onRefresh(function() tex:SetTexture(ns.PageText(item(), "icon")) end)
         for _, b in ipairs({ { "Up", 40, 312, -1, i > 1 }, { "Down", 46, 356, 1, i < count } }) do
             local button = ns.TextButton(p, b[1], b[2], function() move(b[4]) end)
             button:SetPoint("TOPLEFT", b[3], y)
@@ -588,8 +657,9 @@ local TABS = {
         { key = "mana", label = "Mana", { "Players", manaPlayers }, { "Look", looksPage("mana") }, { "Behaviour", manaBehaviour } },
         { key = "buffs", label = "My buffs", { "Buffs shown", buffChoice }, { "Look", looksPage("buff") }, { "Behaviour", buffBehaviour } },
         { key = "look", label = "Shared look", { "Shared look", sharedLookPage } } },
-    { key = "group", label = "Group", width = 60, { { "Invites", groupPage }, { "Raid", raidPage } } },
-    { key = "loot", label = "Loot", width = 60, { { "Handing out", handOutPage }, { "Rolls", rollPage }, { "Window & history", lootWindowPage } } },
+    { key = "group", label = "Group", width = 60, { { "Invites", groupPage }, { "Raid", raidPage }, { "Audit", auditPage } } },
+    { key = "loot", label = "Loot", width = 60, { { "Handing out", handOutPage }, { "Rolls", rollPage }, { "Window & history", lootWindowPage }, { "Look", lootLookPage } } },
+    { key = "summon", label = "Summon", width = 70, { { "Requests", summonRequests }, { "Announcements", summonMessages } } },
     { key = "menu", label = "Menu & bars", width = 90, { { "Quick bar", quickPage }, { "Window menu", menuPage } } },
 }
 local current = 1
@@ -602,6 +672,7 @@ local function selectTab(index, group, sub)
     current = index
     local tab = TABS[index]
     testButton:SetShown(tab.key == "windows")
+    ns.CloseIcons()
     tab.at = group or tab.at or 1
     tab[tab.at].at = sub or tab[tab.at].at or 1
     for i, t in ipairs(TABS) do

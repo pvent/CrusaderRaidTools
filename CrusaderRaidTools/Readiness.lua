@@ -32,6 +32,10 @@ local function buildSets()
 end
 
 -- Own weapon is read directly. For others: "ok" when we saw it applied, otherwise unknown.
+-- What other clients told. own: from the player himself, else seen by somebody near him.
+local KEEP = 120
+local remote = {} -- [guid] = { at = GetTime(), own, food, flask, oil, buffs = {}, blessings = {}, left = {} }
+
 local function checkOil(m, r)
     if not ns.set.trackOils then return end
     if m.isPlayer then
@@ -44,8 +48,37 @@ local function checkOil(m, r)
     if left > 0 then
         r.oil, r.left.oil, r.icon.oil = "ok", left, oil.id and select(3, GetSpellInfo(oil.id)) or nil
     else
-        r.oil = "unknown"
+        local rep = remote[m.guid]
+        if rep and GetTime() - rep.at < KEEP and rep.oil then
+            r.oil = rep.oil
+            if rep.left.oil then r.left.oil = math.max(0, rep.left.oil - (GetTime() - rep.at)) end
+        else
+            r.oil = "unknown"
+        end
     end
+end
+
+local function fromRemote(m, expected, rep)
+    local r = { m = m, icon = {}, left = {}, blessings = {}, blessCount = 0 }
+    local age = GetTime() - rep.at
+    r.food, r.flask = rep.food or "missing", rep.flask or "missing"
+    for k, secs in pairs(rep.left) do r.left[k] = math.max(0, secs - age) end
+    for slot in pairs(rep.blessings) do r.blessings[slot], r.blessCount = true, r.blessCount + 1 end
+    for _, buff in ipairs(ns.RAID_BUFFS) do
+        if buff.key == "bless" then
+            if r.blessCount > 0 then r.bless = "ok"
+            elseif expected.bless then r.bless = "missing" end
+        elseif rep.buffs[buff.key] then
+            r[buff.key] = "ok"
+        elseif expected[buff.key] and not (buff.mana and ns.NO_MANA[m.class]) then
+            r[buff.key] = "missing"
+        end
+    end
+    for _, buff in ipairs(ns.EXTRA_BUFFS) do r[buff.key] = rep.buffs[buff.key] and "ok" or "missing" end
+    r.blessMax = math.min(expected.paladins, #ns.BLESSINGS)
+    if r.bless == "ok" and r.blessCount < r.blessMax then r.bless = "partial" end
+    checkOil(m, r)
+    return r
 end
 
 -- result[column] = "ok" | "partial" | "missing" | nil (not expected), plus icons and minutes left.
@@ -53,7 +86,12 @@ local function checkMember(m, expected)
     local r = { m = m, icon = {}, left = {}, blessings = {}, blessCount = 0 }
     if not m.online then r.skip = "Offline" return r end
     if m.dead then r.skip = "Dead" return r end
-    if not m.isPlayer and not UnitIsVisible(m.unit) then r.skip = "Too far away" return r end
+    if not m.isPlayer and not UnitIsVisible(m.unit) then
+        local rep = remote[m.guid]
+        if rep and GetTime() - rep.at < KEEP then return fromRemote(m, expected, rep) end
+        r.skip = "Too far away"
+        return r
+    end
     local found = {}
     for i = 1, 40 do
         local name, icon, _, _, _, expires, source, _, _, id = UnitBuff(m.unit, i)
@@ -336,5 +374,171 @@ function ns.ShowReadiness(keepOpen)
     if win:IsShown() and not keepOpen then win:Hide() return end
     win:Show()
     ns.UpdateRoster()
+    ns.AskReadiness(keepOpen)
     ns.RefreshReadiness()
 end
+
+---------------------------------------------------------------- sharing readiness across the group
+
+-- R~sender~?                      "everybody, tell how you are"
+-- R~sender~main;buffs;blessings   the sender himself
+-- R~sender~N;guid,guid            "who can see these players?"
+-- R~sender~@guid;main;buffs;blessings   seen by the sender, for players without the addon
+-- Everything goes to the whole group, so one question and one answer serve everybody.
+local ROUND = 30            -- seconds between questions while the window is open
+local lastSent, lastState, lastAsk, lastRound = -100, nil, -100, -100
+local dirty, answering = false, false
+local askedFor = {}         -- [guid] = when anybody asked for him
+local CODE = { missing = "0", partial = "1", ok = "2", unknown = "3" }
+local STATE = { ["0"] = "missing", ["1"] = "partial", ["2"] = "ok", ["3"] = "unknown" }
+
+local function grouped() return IsInGroup() or IsInRaid() end
+local function send(text) ns.Send("R~" .. UnitGUID("player") .. "~" .. text) end
+local function minutes(secs) return secs and secs > 0 and ":" .. math.floor(secs / 60 + 0.5) or "" end
+local function fresh(guid, seconds) return remote[guid] and GetTime() - remote[guid].at < seconds end
+
+-- Only what this client sees with its own eyes, never what it was told.
+local function pack(m)
+    if not sets then buildSets() end
+    if not m or not m.online or m.dead or not m.isPlayer and not UnitIsVisible(m.unit) then return end
+    local r = checkMember(m, { paladins = #ns.BLESSINGS })
+    local oil, oilLeft = "unknown", nil -- also when this player does not track oils himself
+    if m.isPlayer then
+        local has, ms = GetWeaponEnchantInfo()
+        oil, oilLeft = has and "ok" or "missing", has and ms and ms / 1000
+    else
+        local seen = ns.db.oils[m.guid]
+        local left = seen and seen.t + ns.OIL_SECONDS - ns.Now() or 0
+        if left > 0 then oil, oilLeft = "ok", left end
+    end
+    local function code(state, left) return CODE[state] .. (state == "ok" and minutes(left) or "") end
+    local buffs, bless = {}, {}
+    for _, list in ipairs({ ns.RAID_BUFFS, ns.EXTRA_BUFFS }) do
+        for _, buff in ipairs(list) do
+            if buff.key ~= "bless" and r[buff.key] == "ok" then buffs[#buffs + 1] = buff.key .. minutes(r.left[buff.key]) end
+        end
+    end
+    for slot in pairs(r.blessings) do bless[#bless + 1] = slot end
+    table.sort(bless)
+    return table.concat({ code(r.food, r.left.food), code(r.flask, r.left.flask), code(oil, oilLeft) }, ",") .. ";" .. table.concat(buffs, ",") .. ";" .. table.concat(bless, ",")
+end
+
+-- changedOnly: not when just the minutes went on.
+local function sendOwn(changedOnly)
+    local text = grouped() and pack(ns.byGuid[UnitGUID("player")])
+    if not text then return end
+    local state = text:gsub(":%d+", "")
+    if changedOnly and state == lastState then return end
+    lastState, lastSent = state, GetTime()
+    send(text)
+end
+
+-- To a question: not again what was said a moment ago.
+local function answer()
+    sendOwn(GetTime() - lastSent < 6)
+end
+
+-- Players we cannot see and know nothing recent about: somebody else may be near them.
+local function askMissing()
+    if not grouped() or InCombatLockdown() then return end
+    local list = {}
+    local function flush()
+        if #list > 0 then send("N;" .. table.concat(list, ",")) end
+        list = {}
+    end
+    for _, m in ipairs(ns.roster) do
+        if not m.isPlayer and m.online and not m.dead and not UnitIsVisible(m.unit) and not fresh(m.guid, ROUND - 5)
+            and not (askedFor[m.guid] and GetTime() - askedFor[m.guid] < 8) then
+            askedFor[m.guid] = GetTime()
+            list[#list + 1] = m.guid
+            if #list == 7 then flush() end
+        end
+    end
+    flush()
+end
+
+-- On a ready check all windows open at once, so wait a moment and stay silent if somebody else already asked.
+function ns.AskReadiness(everybody)
+    if not grouped() then return end
+    lastRound = GetTime()
+    local wait = everybody and math.random() * 3 or 0
+    C_Timer.After(wait, function()
+        if GetTime() - lastAsk < 5 then return end
+        lastAsk = GetTime()
+        ns.Send("R~" .. UnitGUID("player") .. "~?", nil, true)
+        answer()
+    end)
+    C_Timer.After(wait + 3.5 + math.random() * 1.5, askMissing)
+end
+
+local function read(text)
+    local main, buffs, bless = text:match("^([^;]*);([^;]*);([^;]*)$")
+    local food, flask, oil = (main or ""):match("^([^,]+),([^,]+),([^,]+)$")
+    if not food then return end
+    local rep = { at = GetTime(), buffs = {}, blessings = {}, left = {} }
+    for key, value in pairs({ food = food, flask = flask, oil = oil }) do
+        local code, mins = value:match("^([0-3]):?(%d*)$")
+        if not code then return end
+        rep[key], rep.left[key] = STATE[code], tonumber(mins) and tonumber(mins) * 60 or nil
+    end
+    for key, mins in buffs:gmatch("([%w_]+):?(%d*)") do
+        rep.buffs[key], rep.left[key] = true, tonumber(mins) and tonumber(mins) * 60 or nil
+    end
+    for slot in bless:gmatch("%d+") do if ns.BLESSINGS[tonumber(slot)] then rep.blessings[tonumber(slot)] = true end end
+    return rep
+end
+
+local function answerFor(guid)
+    local m = ns.byGuid[guid]
+    if not m then return end
+    if m.isPlayer then answer() return end
+    if not UnitIsVisible(m.unit) then return end
+    C_Timer.After(0.3 + math.random() * 2.7, function()
+        if fresh(guid, 6) then return end -- somebody else was faster
+        local text = pack(ns.byGuid[guid])
+        if not text then return end
+        local rep = read(text) -- counts as told, so a second question does not get a second answer
+        if rep and not (remote[guid] and remote[guid].own and fresh(guid, KEEP)) then remote[guid] = rep end
+        send("@" .. guid .. ";" .. text)
+    end)
+end
+
+ns.OnMessage("R", function(m, rest)
+    if rest == "?" then
+        lastAsk = GetTime()
+        if answering then return end
+        answering = true
+        C_Timer.After(0.2 + math.random() * 1.5, function() answering = false answer() end)
+        return
+    end
+    local list = rest:match("^N;(.+)$")
+    if list then
+        for guid in list:gmatch("[^,]+") do
+            askedFor[guid] = GetTime()
+            answerFor(guid)
+        end
+        return
+    end
+    local guid, text = rest:match("^@([^;]+);(.+)$")
+    local own = not guid
+    guid = guid or m.guid
+    if not ns.byGuid[guid] or ns.byGuid[guid].isPlayer then return end
+    local rep = read(text or rest)
+    if not rep or not own and remote[guid] and remote[guid].own and fresh(guid, KEEP) then return end
+    rep.own = own
+    remote[guid] = rep
+    ns.RefreshReadiness()
+end)
+
+ns.On("UNIT_AURA", function(unit) if unit == "player" then dirty = true end end)
+ns.Every(function()
+    if InCombatLockdown() then return end
+    if dirty and GetTime() - lastSent >= 3 then
+        dirty = false
+        sendOwn(true)
+    end
+    if win and win:IsVisible() and GetTime() - lastRound >= ROUND then
+        lastRound = GetTime()
+        askMissing()
+    end
+end)
