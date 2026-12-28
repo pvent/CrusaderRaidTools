@@ -376,24 +376,33 @@ end
 local wanted = {}
 function ns.Rescan()
     readSelf()
-    local near, total = 0, 0
+    local near, total, own = 0, 0, 0
+    ns.AskGear()
     for _, m in ipairs(ns.roster) do
-        if not m.isPlayer then
+        if ns.OwnGear(m.guid) then own = own + 1
+        elseif not m.isPlayer then
             wanted[m.guid], failures[m.guid], retryAt[m.guid] = true, nil, nil
             total = total + 1
-            if m.online and UnitIsVisible(m.unit) and CheckInteractDistance(m.unit, 3) then near = near + 1 end
+            if m.online and UnitIsVisible(m.unit) and CheckInteractDistance(m.unit, 1) then near = near + 1 end
         end
     end
-    return near, total
+    return near, total, own
 end
 
 -- For somebody outside the group, such as a new applicant.
 function ns.InspectTarget()
     if not UnitIsPlayer("target") then ns.Say("Target a player first.") return end
-    if InCombatLockdown() or not CanInspect("target") or not CheckInteractDistance("target", 3) then ns.Say("Too far away to inspect, or in combat.") return end
+    if InCombatLockdown() or not CanInspect("target") or not CheckInteractDistance("target", 1) then ns.Say("Too far away to inspect, or in combat.") return end
     NotifyInspect("target")
 end
 
+-- Everybody starts with somebody else, so a group with the addon shares the work.
+local function lastTry(guid)
+    if not attemptedAt[guid] then attemptedAt[guid] = -math.random() end
+    return attemptedAt[guid]
+end
+
+local busyTill = 0 -- the last inspect is still being read
 local function inspectNext()
     local now = GetTime()
     if pendingGuid then
@@ -401,7 +410,7 @@ local function inspectNext()
         inspectFailed(pendingGuid)
         pendingGuid = nil
     end
-    if InCombatLockdown() or now - lastInspectAt < INSPECT_QUIET then return end
+    if InCombatLockdown() or now - lastInspectAt < INSPECT_QUIET or now < busyTill then return end
     if InspectFrame and InspectFrame:IsShown() then return end
     local best
     for _, m in ipairs(ns.roster) do
@@ -410,9 +419,9 @@ local function inspectNext()
         local fresh = k and k.talentsAt and ns.Now() - k.talentsAt < INSPECT_REFRESH and gear and ns.Now() - gear.t < INSPECT_REFRESH
             and gear.miss and not gear.open -- some slots gave no answer yet
         if wanted[m.guid] then fresh = false end
-        if not m.isPlayer and not fresh and m.online and now >= (retryAt[m.guid] or 0)
-            and (wanted[m.guid] or not leaveToLogTracker(m.guid)) and UnitIsVisible(m.unit) and CheckInteractDistance(m.unit, 3) and CanInspect(m.unit)
-            and (not best or (attemptedAt[m.guid] or 0) < (attemptedAt[best.guid] or 0)) then
+        if not m.isPlayer and not fresh and not ns.OwnGear(m.guid) and m.online and now >= (retryAt[m.guid] or 0)
+            and (wanted[m.guid] or not leaveToLogTracker(m.guid)) and UnitIsVisible(m.unit) and CheckInteractDistance(m.unit, 1) and CanInspect(m.unit)
+            and (not best or lastTry(m.guid) < lastTry(best.guid)) then
             best = m
         end
     end
@@ -424,28 +433,37 @@ local function inspectNext()
     end
 end
 
-local function onInspectReady(guid)
-    guid = guid or lastInspectGuid
-    if not guid or guid ~= lastInspectGuid then return end
+-- Gear and talents arrive separately, and items this client has never seen come later still. So neither waits for
+-- the other, and what is missing is read again twice without a new inspect.
+local function readInspected(guid, try, asked)
+    if guid ~= lastInspectGuid then return end
     local m = ns.byGuid[guid]
     local unit = m and m.unit or UnitGUID("target") == guid and "target"
     local _, class = UnitClass(unit or "none")
-    local good = class and readTalents(guid, class, true)
-    local dressed = good and ns.ReadGear(unit, guid, known(guid).points)
-    if good then
-        failures[guid], retryAt[guid] = nil, nil
-        if dressed then wanted[guid], looks[guid] = nil, nil
-        else -- items still loading or slots without an answer: after 10, 20, 40 ... seconds, at most 5 minutes
-            looks[guid] = math.min((looks[guid] or 0) + 1, 6)
-            retryAt[guid] = GetTime() + math.min(300, looks[guid] <= 3 and 10 or 10 * 2 ^ (looks[guid] - 1))
-        end
-        if not m then ns.db.known[guid] = nil end
-        ns.RefreshAudit()
-    end
-    if guid == pendingGuid then
-        if not good then inspectFailed(guid) end
-        pendingGuid = nil
-    end
+    if not class then return end
+    local good = readTalents(guid, class, true)
+    local dressed = ns.ReadGear(unit, guid, known(guid).points)
+    if not m then ns.db.known[guid] = nil end
+    ns.RefreshAudit()
+    if good and dressed then
+        failures[guid], retryAt[guid], wanted[guid], looks[guid] = nil, nil, nil, nil
+        ns.GearInspected(guid)
+    elseif try < 3 then
+        busyTill = GetTime() + 1
+        C_Timer.After(try == 1 and 0.4 or 0.8, function() readInspected(guid, try + 1, asked) end)
+    elseif good or ns.db.gear[guid] then
+        -- slots without an answer: after 10, 20, 40 ... seconds, at most 5 minutes
+        looks[guid] = math.min((looks[guid] or 0) + 1, 6)
+        retryAt[guid] = GetTime() + math.min(300, looks[guid] <= 3 and 10 or 10 * 2 ^ (looks[guid] - 1))
+    elseif asked then inspectFailed(guid) end
+end
+
+local function onInspectReady(guid)
+    guid = guid or lastInspectGuid
+    if not guid or guid ~= lastInspectGuid then return end
+    local asked = guid == pendingGuid
+    if asked then pendingGuid = nil end
+    readInspected(guid, 1, asked)
 end
 
 ---------------------------------------------------------------- sync
@@ -527,6 +545,7 @@ local function answerRequest()
     if ns.answering then return end
     ns.answering = true
     wipe(heard)
+    ns.AnnounceGear()
     C_Timer.After(0.5 + math.random() * 2, sendOwnState)
     C_Timer.After(4 + math.random() * 4, function()
         ns.answering = nil
@@ -546,6 +565,7 @@ local function requestSync()
     if not channel() then return end
     send("Q")
     sendOwnState()
+    ns.AnnounceGear()
 end
 
 local function onAddonMessage(msg, sender)
@@ -855,7 +875,7 @@ for name, fn in pairs({
         if n == 0 then ns.Say("No unrecognised food, flask or elixir buffs so far.") end
     end,
     audit = function(arg)
-        if arg == "target" then ns.AuditTarget() elseif arg == "list" then ns.AuditSummary() elseif arg and arg ~= "" then ns.AuditByName(arg) else ns.ShowAudit() end
+        if arg == "target" then ns.AuditTarget() elseif arg == "read" then ns.AuditProbe() elseif arg == "list" then ns.AuditSummary() elseif arg and arg ~= "" then ns.AuditByName(arg) else ns.ShowAudit() end
     end,
     invite = function() ns.InviteGuild() end,
     import = function() ns.ShowImport() end,
@@ -893,7 +913,7 @@ for name, fn in pairs({
         ReloadUI()
     end,
     help = function()
-        ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list, name] | buffs | mana [post, edit] | cc | unknown | invite | import | words | log | history | sync | version | clear | reset")
+        ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list, read, name] | buffs | mana [post, edit] | cc | unknown | invite | import | words | log | history | sync | version | clear | reset")
         ns.Say("Raid leading: /crt assign | bless [test, post] | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite | summon")
         ns.Say("Loot: /crt roll [item] | rolls [reset, resume]. As master looter, click an item in the loot window.")
         ns.Say("Window: /crt menu | bar [text, short, icon, lock] | bars [all]")

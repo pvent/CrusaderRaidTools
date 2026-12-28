@@ -80,7 +80,7 @@ the log parser does not need it.
 | `/crt invite` | Invite online guild members of the chosen rank (asks once more) |
 | `/crt import` | Invite from Raid-Helper or a list of names |
 | `/crt words inv, invite me` | Change the invite keywords |
-| `/crt audit`, `/crt audit target`, `/crt audit <name>`, `/crt audit list` | Prep audit window, details of your target or of a player, list the result in your own chat |
+| `/crt audit`, `/crt audit target`, `/crt audit <name>`, `/crt audit list`, `/crt audit read` | Prep audit window, details of your target or of a player, list the result in your own chat, test reading your target |
 | `/crt assign`, `/crt assign post` | Boss assignments, or post the current boss |
 | `/crt marks`, `/crt marks packs`, `/crt marks post` | Raid marks, the packs of this raid, or post the kill order |
 | `/crt marks remark`, `clear`, `take`, `slave`, `bar` | Mark the pack again, clear all marks, become the primary marker, slave mode, marks bar on or off |
@@ -99,9 +99,12 @@ the log parser does not need it.
 
 ## Prep audit
 
-`/crt audit`, or the button in the raid check window. It needs every player inspected once (close by, out of combat);
-that happens by itself, one player every two seconds. Gear is kept for two weeks, so you can also look at it outside the raid.
+`/crt audit`, or the button in the raid check window. Gear is kept for two weeks, so you can also look at it outside the raid.
 
+- **Players with this addon (2.16 or newer)** send their own gear, enchants, gems and talents to the group, on joining and after every change
+  outside combat. That is always complete, at any distance.
+- **Everybody else** is inspected by whoever with the addon is within about 28 yards, out of combat, and the result goes to the others. The work is shared.
+- Something missing? Target the player and type `/crt audit read`: it says what the game shows and what is saved.
 - **Content:** follows the raid you are in, or the last one you were in. The arrows choose another one: T4, T5,
   Zul'Aman, T6 or Sunwell.
 - **Fit** is gear 65%, enchants 20% and gems 15%. 100% means the best a player could have on the first night of that

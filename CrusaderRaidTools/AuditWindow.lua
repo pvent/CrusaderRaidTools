@@ -77,7 +77,7 @@ local function playerTooltip(r, what)
     if what == "issues" then A.IssueList(r) else A.ItemList(r, what) end
     if what == "all" then
         for _, text in ipairs(r.extra) do line(text, RED) end
-        line("Inspected " .. date("%d %b %H:%M", r.g.t) .. (r.m and "" or ", not in the group"), GREY)
+        line(A.Source(r.g) .. (r.m and "" or ", not in the group"), GREY)
     end
     line("Click for the details window.", GREY)
 end
@@ -234,16 +234,17 @@ local function draw()
     win.to:SetText(A.TargetLabel())
     win.post.text:SetText(A.PostLabel(win.post))
 
-    local sum, seen, counts = 0, 0, {}
+    local sum, seen, counts, own = 0, 0, {}, 0
     for _, r in ipairs(results) do
         if not r.none then
             sum, seen = sum + r.total, seen + 1
+            if r.g.src == "own" then own = own + 1 end
             counts[r.verdict.label] = (counts[r.verdict.label] or 0) + 1
         end
     end
     local parts = {}
     for _, verdict in ipairs(ns.VERDICTS) do parts[#parts + 1] = (counts[verdict.label] or 0) .. " " .. verdict.label:lower() end
-    win.total:SetText(seen == 0 and "Nobody inspected yet." or string.format("Average %s of %d inspected: %s%s", percent(sum / seen), seen, table.concat(parts, ", "),
+    win.total:SetText(seen == 0 and "Nobody inspected yet." or string.format("Average %s of %d known (%d sent by their own addon): %s%s", percent(sum / seen), seen, own, table.concat(parts, ", "),
         #results > ROWS and ". Scroll for more." or "."))
     win.hint:SetText(v.hint or "Fit looks at gear, enchants and gems, not at how well somebody plays. Hover a score for the items behind it, click for the details window.")
 end
@@ -313,8 +314,8 @@ local function create()
     win.total:SetTextColor(0.75, 0.8, 0.86)
     local buttons = {
         { "Rescan", 70, function()
-            local near, total = ns.Rescan()
-            ns.Say(string.format("Inspecting again: %d of %d are close enough now, the others follow when you are near them.", near, total))
+            local near, total, own = ns.Rescan()
+            ns.Say(string.format("%d send their gear themselves. Inspecting the others: %d of %d are close enough now, the rest follows when somebody with the addon is near them.", own, near, total))
         end },
         { "Details of target", 110, function() ns.AuditTarget() end },
         { "List in my chat", 100, function() ns.AuditSummary() end },

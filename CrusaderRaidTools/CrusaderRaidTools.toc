@@ -19,6 +19,7 @@ Buffs.lua
 PallyPower.lua
 Blessings.lua
 Audit.lua
+GearShare.lua
 AuditDetails.lua
 AuditWindow.lua
 Breaks.lua

@@ -614,7 +614,7 @@ end
 
 ---------------------------------------------------------------- reading gear
 
-local SLOTS_TO_READ = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
+ns.GEAR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
 
 -- Whether the forms of a druid hide items from an inspect is not certain, so nothing is called empty while in one.
 local FORMS = { [768] = true, [783] = true, [5487] = true, [9634] = true, [24858] = true, [33891] = true, [33943] = true, [40120] = true, [1066] = true }
@@ -632,8 +632,9 @@ end
 function ns.ReadGear(unit, guid, points)
     local _, class = UnitClass(unit)
     if not CLASS_ROLES[class or ""] or UnitGUID(unit) ~= guid then return false end
+    if ns.OwnGear(guid) then return true end -- his own addon knows better than an inspect
     local items, count, complete, absent = {}, 0, true, {}
-    for _, slot in ipairs(SLOTS_TO_READ) do
+    for _, slot in ipairs(ns.GEAR_SLOTS) do
         local link = GetInventoryItemLink(unit, slot)
         local record = link and link:match("item:(%d+:[%-%d:]*)")
         if record then
@@ -668,6 +669,28 @@ function ns.ReadGear(unit, guid, points)
         miss = miss, missAt = counts and now or old.missAt, open = not complete or nil,
         points = points or old and old.points or nil }
     return complete
+end
+
+-- "/crt audit read": what the game itself tells about the target, to find out why something is missing.
+function ns.AuditProbe()
+    local guid, name = UnitGUID("target"), UnitName("target")
+    if not UnitIsPlayer("target") then ns.Say("Target a player first.") return end
+    if not UnitIsUnit("target", "player") then ns.InspectTarget() end
+    C_Timer.After(3, function()
+        if UnitGUID("target") ~= guid then ns.Say("Keep the target for three seconds.") return end
+        local seen, loading, nothing = 0, {}, {}
+        for _, slot in ipairs(ns.GEAR_SLOTS) do
+            if GetInventoryItemLink("target", slot) then seen = seen + 1
+            elseif GetInventoryItemID and GetInventoryItemID("target", slot) then loading[#loading + 1] = slot
+            else nothing[#nothing + 1] = slot end
+        end
+        local g = ns.db.gear[guid]
+        local stored = 0
+        for _ in pairs(g and g.items or EMPTY) do stored = stored + 1 end
+        ns.Say(string.format("%s: %d items shown by the game, loading: %s, no answer: %s, in a form: %s, saved here: %d (%s)", name, seen,
+            #loading > 0 and table.concat(loading, " ") or "none", #nothing > 0 and table.concat(nothing, " ") or "none", inForm("target") and "yes" or "no",
+            stored, not g and "nothing yet" or g.src == "own" and "from his own addon" or g.by and "inspected by " .. g.by or "inspected by you"))
+    end)
 end
 
 function ns.CleanGear()

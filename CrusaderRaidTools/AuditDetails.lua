@@ -53,6 +53,12 @@ local function itemName(id)
     return paint(ns.ItemName(id), c and { c.r, c.g, c.b } or { 1, 1, 1 })
 end
 
+-- Where the gear comes from and how old it is.
+function A.Source(g)
+    local when = date("%d %b %H:%M", g.t)
+    return g.src == "own" and "Sent by the player's own addon, " .. when or g.by and "Inspected by " .. g.by .. ", " .. when or "Inspected " .. when
+end
+
 ---------------------------------------------------------------- what is wrong, in words
 
 local KIND_COLOUR = { missing = RED, socket = RED, gear = YELLOW, enchant = YELLOW, gem = YELLOW }
@@ -397,7 +403,7 @@ function ns.RefreshAuditDetails()
         win.fit:SetText(paint(r.verdict.label .. " " .. percent(r.total), { r.verdict.r, r.verdict.g, r.verdict.b }) .. "   Gear " .. paint(percent(r.gear), A.ShareColour(r.gear))
             .. (r.enchants and "   Enchants " .. paint(percent(r.enchants), A.ShareColour(r.enchants)) or "") .. (r.gems and "   Gems " .. paint(percent(r.gems), A.ShareColour(r.gems)) or ""))
         win.info:SetText(#r.extra > 0 and paint(table.concat(r.extra, "; "), RED)
-            or "For " .. r.content.label .. ". Inspected " .. date("%d %b %H:%M", r.g.t) .. "." .. (r.unseen > 0 and " " .. r.unseen .. " not seen yet and not counted." or ""))
+            or "For " .. r.content.label .. ". " .. A.Source(r.g) .. "." .. (r.unseen > 0 and " " .. r.unseen .. " not seen yet and not counted." or ""))
         for i in ipairs(ns.AUDIT_SLOTS) do
             if not onlyIssues or hasIssue(i) then n = n + 1 drawRow(rows[n] or newRow(n), i) end
         end
@@ -482,7 +488,7 @@ end
 function ns.AuditTarget()
     if not UnitIsPlayer("target") then ns.Say("Target a player first.") return end
     ns.ShowAuditDetails(UnitGUID("target"), ns.ShortName(UnitName("target")), select(2, UnitClass("target")))
-    if not UnitIsUnit("target", "player") then ns.InspectTarget() end
+    if not UnitIsUnit("target", "player") and not ns.OwnGear(UnitGUID("target")) then ns.InspectTarget() end
 end
 
 -- "/crt audit name": members of the group first, then anybody inspected before.
