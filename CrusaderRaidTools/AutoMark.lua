@@ -31,9 +31,8 @@ end
 
 ---------------------------------------------------------------- lists
 
--- In a party everyone may mark.
+-- Solo and in a party everyone may mark; in a raid only leader or assistant.
 function M.MayMark()
-    if not IsInGroup() and not IsInRaid() then return false, "You are not in a group." end
     if IsInRaid() and not UnitIsGroupLeader("player") and not UnitIsGroupAssistant("player") then
         return false, "You need raid leader or assistant to set marks."
     end
@@ -250,6 +249,36 @@ local function look()
     return units
 end
 
+local autoCalling = false
+local function autoSetMark(unit, icon)
+    autoCalling = true
+    SetRaidTarget(unit, icon)
+    autoCalling = false
+end
+M.AutoSetMark = autoSetMark
+
+local function onManualMark(unit, icon)
+    if autoCalling or not unit or not UnitExists(unit) then return end
+    local guid = UnitGUID(unit)
+    if not guid then return end
+    local now = GetTime()
+    mine[guid], moved[guid], hover[guid] = nil, nil, nil
+    for i, h in pairs(held) do
+        if h.guid == guid then held[i] = nil end
+    end
+    if not icon or icon == 0 then
+        if not UnitIsPlayer(unit) then skip[guid] = true end
+    else
+        skip[guid] = nil
+        for g, a in pairs(mine) do
+            if a.icon == icon then mine[g] = nil end
+        end
+        held[icon] = { guid = guid, seen = now, t = now, ttl = MANUAL_HOLD }
+    end
+    if M.OnManualMark then M.OnManualMark(unit, guid, icon or 0) end
+end
+if hooksecurefunc then hooksecurefunc("SetRaidTarget", onManualMark) end
+
 local function setMark(unit, guid, icon)
     local now = GetTime()
     for g, a in pairs(mine) do
@@ -257,7 +286,7 @@ local function setMark(unit, guid, icon)
     end
     moved[guid] = nil
     mine[guid] = { icon = icon, t = now, seen = now, at = ns.Now() }
-    SetRaidTarget(unit, icon)
+    autoSetMark(unit, icon)
 end
 
 ---------------------------------------------------------------- which pack
@@ -380,7 +409,7 @@ local function tidy(units)
     for _, u in ipairs(units) do
         if mine[u.guid] and not pack[u.guid] then
             mine[u.guid], moved[u.guid] = nil, GetTime()
-            SetRaidTarget(u.unit, 0)
+            autoSetMark(u.unit, 0)
         end
     end
 end
@@ -418,8 +447,7 @@ end
 -- Start this pack over: the target's, or the closest one. Marks set by hand stay.
 function M.Remark()
     local ok, why = M.MayMark()
-    why = why or M.Blocked()
-    if not ok or why then ns.Say(why) return end
+    if not ok then ns.Say(why) return end
     local raid = M.RaidHere()
     if not raid then ns.Say("Packs are only marked inside a raid.") return end
     local units = look()
@@ -452,7 +480,7 @@ end
 
 -- Holding the key and moving over mobs makes them the pack. True when the mob is in the raid's list.
 local function sweep()
-    local raid = ns.set.markPacks and ns.set.markSweep and M.AmPrimary() and M.RaidHere()
+    local raid = ns.set.markPacks and ns.set.markSweep and M.RaidHere()
     if not raid or not M.ValidMob("mouseover") or not M.Rule(UnitName("mouseover"), raid) then return false end
     local ok, why = M.MayMark()
     if not ok then M.SayOnce(why) return true end
@@ -479,7 +507,7 @@ function M.SayOnce(text) -- not on every mob
 end
 
 local function pointAt()
-    if not IsInGroup() or not keyDown() or sweep() then return end
+    if not keyDown() or sweep() then return end
     if not ns.set.markHover or not M.ValidMob("mouseover") then return end
     look()
     local guid = UnitGUID("mouseover")
@@ -487,15 +515,22 @@ local function pointAt()
     for _, h in pairs(held) do if h.guid == guid and GetTime() - (h.t or -100) < LAG then return end end
     local ok, why = M.MayMark()
     if not ok then M.SayOnce(why) return end
-    local ours = {}
+    local ours, order = {}, M.Parse(ns.set.markOrder)
     for g, a in pairs(mine) do if pack[g] then ours[a.icon] = true end end
-    for _, icon in ipairs((M.Parse(ns.set.markOrder))) do
-        if not ours[icon] and not taken(icon) then
-            for g, a in pairs(mine) do if a.icon == icon then mine[g], moved[g] = nil, GetTime() end end
-            hover[guid], held[icon] = icon, { guid = guid, seen = GetTime(), t = GetTime(), ttl = HOVER_HOLD }
-            SetRaidTarget("mouseover", icon)
-            return
+    local pick
+    for _, icon in ipairs(order) do
+        if not ours[icon] and not taken(icon) then pick = icon break end
+    end
+    if not pick then
+        for _, icon in ipairs(order) do
+            if not taken(icon) then pick = icon break end
         end
+    end
+    if pick then
+        for g, a in pairs(mine) do if a.icon == pick then mine[g], moved[g] = nil, GetTime() end end
+        hover[guid], held[pick] = pick, { guid = guid, seen = GetTime(), t = GetTime(), ttl = HOVER_HOLD }
+        autoSetMark("mouseover", pick)
+        return
     end
     M.SayOnce("No free mark left in your kill order.")
 end
