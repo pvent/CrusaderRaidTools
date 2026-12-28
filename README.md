@@ -44,6 +44,7 @@ the log parser does not need it.
   with what everybody wears now and already won this raid (see below).
 - **Loot history:** epic items and tier tokens looted in raids, who got them and how, and who gains most from an item (see below).
 - **Disband and reinvite:** removes everyone and brings the same raid back, with groups, assistants and master loot.
+  The buttons are on the Invites page.
 - **Group tools (off by default):** invite on a keyword, invite the guild by rank, automatic assist by guild rank
   and for a list of names. You choose where keywords count: whispers, guild, officer, say and yell, or any channel
   by name. Every list is separated by commas.
@@ -51,9 +52,10 @@ the log parser does not need it.
 - **Sync** between everyone who runs the addon, so late joiners get running cooldowns.
 - **Boss pull history** of who was missing consumables or buffs, with kill or wipe and the length.
 - **Unrecognised buffs:** at a boss pull, long buffs on players who seem to lack food or a flask are saved, so missing IDs can be added (`/crt unknown`).
-- **Auto combat log:** automatically turns on `/combatlog` when you enter a raid or dungeon (Options -> Raid).
-- **Options:** Cooldowns, Mana and Buffs have the same pages: what is listed, Look (size, font, colours) and Behaviour
-  (on or off, where it shows, lock). Test mode shows made-up players.
+- **Auto combat log:** automatically turns on `/combatlog` when you enter a raid or dungeon (Options -> Group -> Raid).
+- **Options** have four tabs. *Windows*: what Cooldowns, Mana and My buffs list, their size and behaviour, and one shared look (font,
+  texture, names) that each window can replace with its own. *Group*: invites and raid settings. *Loot*: handing out, rolls, window and
+  history. *Menu & bars*. Test mode shows made-up players.
 
 ## Commands
 
@@ -153,7 +155,7 @@ the other client, the server has to pass addon messages between them.
 
 It also says whether others with this addon see the same. Old versions answer only once in 15 seconds, so wait between two tests.
 
-My buffs then lists only the blessings assigned to you (Options -> Buffs). A blessing for a single player is always cast
+My buffs then lists only the blessings assigned to you (Options -> Windows -> My buffs). A blessing for a single player is always cast
 as the single version, so it does not replace the one of the whole class. The mouse wheel changes the assignment.
 
 ## Loot
@@ -174,12 +176,13 @@ Trades between two other players are not visible to addons, so change those by h
 2. As master looter, click an item in the loot window. The window next to it lists the group: reserves first, then who gains most.
 3. **Roll** (main 1-100, off-spec 1-99) or **Reserved roll**. If there are enough copies for all who reserved it, no roll is needed.
    Ties are rolled again by themselves.
-4. Press **Give** twice (or once if confirmation is off in Options -> Loot -> Loot window). Click the type first if it should be another one. If the item is not in the open loot window the button says
+4. Press **Give** twice (once, if "Ask for a second click" is changed in Options -> Loot -> Handing out). Click the type first if it should be another one. If the item is not in the open loot window the button says
    **Record**: it only writes the new owner into the history, and you trade the item yourself.
 
-- **Master loot by itself (off by default).** In Options -> Loot -> Master loot the raid leader can have it set on entering a raid instance,
-  for himself or a named player, with the lowest quality to hand out. It happens once per raid, so changes by hand stay.
-- **Bank and disenchant.** Enter the characters in Options -> Loot -> Loot window. As master looter you then get **Bank** and **DE** on
+- **Master loot by itself (off by default).** In Options -> Loot -> Handing out the raid leader can have it set when entering a raid instance,
+  when targeting a raid boss, or both, for himself or a named player, with the lowest quality to hand out. On entering it happens once per
+  raid, so changes by hand stay; targeting a boss turns it on every time it is off.
+- **Bank and disenchant.** Enter the characters in Options -> Loot -> Handing out. As master looter you then get **Bank** and **DE** on
   every item in the loot window, and both buttons in the distribution window. Press twice to give it, no roll needed. The buttons only
   show while that character is in the group, and these items never count as a win.
 - **Won this raid** is always shown. Whether fewer wins go first is a choice for main spec and off-spec separately, both off at first.

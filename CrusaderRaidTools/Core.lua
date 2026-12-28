@@ -83,6 +83,22 @@ end
 
 ---------------------------------------------------------------- saved data
 
+-- Every window has the same settings, so they differ only by a prefix: width, manaWidth, buffWidth.
+function ns.OptionKey(prefix, name)
+    return prefix == "" and name or prefix .. name:sub(1, 1):upper() .. name:sub(2)
+end
+
+-- Copies the shared look to every window without a look of its own, so the windows only read their own settings.
+ns.LOOK = { "font", "texture", "fontSize", "outline", "classNames" }
+function ns.SyncLook()
+    for _, prefix in ipairs({ "", "mana", "buff" }) do
+        for _, name in ipairs(ns.LOOK) do
+            local key = ns.OptionKey(prefix, name)
+            if ns.DEFAULTS[key] ~= nil and not ns.set[ns.OptionKey(prefix, "ownLook")] then ns.set[key] = ns.set[ns.OptionKey("look", name)] end
+        end
+    end
+end
+
 local function initSpells()
     for _, sp in ipairs(ns.SPELLS) do
         ns.byKey[sp.key] = sp
@@ -111,6 +127,12 @@ local function initDB()
         if type(words) == "string" and not words:find(",") then db.settings.inviteWords = words:gsub("%s+", ", ") end
         db.commaWords = true
     end
+    -- Up to 2.12 there was one confirmation setting per loot window.
+    local set = db.settings
+    if set.lootConfirmLoot ~= nil then
+        set.lootConfirm = (set.lootConfirmLoot or set.lootConfirmDist) and "all" or set.lootConfirmDelete and "delete" or "never"
+        set.lootConfirmLoot, set.lootConfirmDist, set.lootConfirmDelete = nil, nil, nil
+    end
     for k, v in pairs(ns.DEFAULTS) do
         if type(db.settings[k]) ~= type(v) then db.settings[k] = v end
     end
@@ -127,6 +149,18 @@ local function initDB()
     end
     db.order = order
     ns.db, ns.set = db, db.settings
+    -- Up to 2.12 every window had its own look. The cooldowns become the shared one; windows that differ keep theirs.
+    if not db.sharedLook then
+        for _, name in ipairs(ns.LOOK) do set[ns.OptionKey("look", name)] = set[name] end
+        for _, prefix in ipairs({ "mana", "buff" }) do
+            for _, name in ipairs(ns.LOOK) do
+                local key = ns.OptionKey(prefix, name)
+                if ns.DEFAULTS[key] ~= nil and set[key] ~= set[name] then set[prefix .. "OwnLook"] = true end
+            end
+        end
+        db.sharedLook = true
+    end
+    ns.SyncLook()
     ns.CleanGear()
 
     -- Version 1 stored { [guid] = { [spellId] = { at = epoch } } }.

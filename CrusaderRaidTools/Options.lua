@@ -1,10 +1,11 @@
 -- Options window. Every change is applied to the tracker straight away.
 local _, ns = ...
 
-local win, pages, tabs = nil, {}, {}
+local win
 local refreshers = {}
 
 local function changed()
+    ns.SyncLook()
     ns.PanelsEdited()
     ns.RefreshTracker()
     ns.RefreshMana()
@@ -157,51 +158,6 @@ local function spellsPage(p)
     end
 end
 
--- Every window has the same pages, so the settings of each one differ only by a prefix: width, manaWidth, buffWidth.
-function ns.OptionKey(prefix, name)
-    return prefix == "" and name or prefix .. name:sub(1, 1):upper() .. name:sub(2)
-end
-
-local function looksPage(prefix)
-    return function(p)
-        local y = 0
-        -- Two columns; settings this window does not have are left out.
-        local function flow(height, items, make)
-            local n = 0
-            for _, item in ipairs(items) do
-                local key = ns.OptionKey(prefix, item[2])
-                if ns.DEFAULTS[key] ~= nil then
-                    make(n % 2 * 225, y - math.floor(n / 2) * height, item, key)
-                    n = n + 1
-                end
-            end
-            y = y - math.ceil(n / 2) * height
-        end
-        flow(48, { { "Font", "font", ns.FONTS, "font" }, { "Bar texture", "texture", ns.TEXTURES, "statusbar" } },
-            function(x, at, item, key) picker(p, x, at, item[1], key, mediaChoices(item[3], item[4])) end)
-        flow(42, {
-            { "Font size", "fontSize", 8, 20, 1 }, { "Overall scale", "scale", 0.5, 2, 0.05, true },
-            { "Row width", "width", 120, 400, 5 }, { "Row height", "rowHeight", 12, 36, 1 },
-            { "Space between rows", "spacing", 0, 10, 1 }, { "Space between spells", "groupGap", 0, 20, 1 },
-            { "Window background", "bgAlpha", 0, 1, 0.05, true }, { "Row background", "rowAlpha", 0, 1, 0.05, true },
-            { "Bar strength", "barAlpha", 0, 1, 0.05, true }, { prefix == "buff" and "Most rows" or "Rows per column", "maxRows", 5, 40, 1 },
-        }, function(x, at, item, key) slider(p, x, at, item[1], key, item[3], item[4], item[5], item[6]) end)
-        y = y - 4
-        flow(24, {
-            { "Class-coloured names", "classNames" }, { "Bars", "showBars" }, { "Spell name above each group", "groupHeaders" },
-            { "Title bar", "showTitle" }, { "Text outline", "outline" }, { "Grow upwards", "growUp" },
-        }, function(x, at, item, key) toggle(p, x, at, item[1], key) end)
-    end
-end
-
--- The same first rows for every window.
-local function windowRows(p, on, where, locked, clickThrough)
-    toggle(p, 0, 0, "Show this window", on)
-    toggle(p, 0, -24, "Lock position", locked)
-    picker(p, 225, 0, "Where it shows", where, function() return ns.WHERE end)
-    if clickThrough then toggle(p, 0, -48, "Click through rows", clickThrough) end
-end
-
 local function hint(p, y, text)
     local fs = ns.Text(p, 11)
     fs:SetPoint("TOPLEFT", 0, y)
@@ -217,6 +173,75 @@ local function heading(p, y, text)
     fs:SetPoint("TOPLEFT", 0, y)
     fs:SetTextColor(0.31, 0.76, 0.97)
     fs:SetText(text)
+end
+
+-- Two columns of settings from y down; those this window does not have are left out. Returns the next free y.
+local function flow(p, prefix, y, height, items, make)
+    local n = 0
+    for _, item in ipairs(items) do
+        local key = ns.OptionKey(prefix, item[2])
+        if ns.DEFAULTS[key] ~= nil then
+            make(p, n % 2 * 225, y - math.floor(n / 2) * height, item, key)
+            n = n + 1
+        end
+    end
+    return y - math.ceil(n / 2) * height
+end
+local function flowSlider(p, x, y, item, key) slider(p, x, y, item[1], key, item[3], item[4], item[5], item[6]) end
+local function flowToggle(p, x, y, item, key) toggle(p, x, y, item[1], key) end
+
+-- What ns.LOOK lists: for all windows (prefix "look") or for one with a look of its own.
+local function textLook(p, prefix, y)
+    y = flow(p, prefix, y, 48, { { "Font", "font", ns.FONTS, "font" }, { "Bar texture", "texture", ns.TEXTURES, "statusbar" } },
+        function(_, x, at, item, key) picker(p, x, at, item[1], key, mediaChoices(item[3], item[4])) end)
+    y = flow(p, prefix, y, 42, { { "Font size", "fontSize", 8, 20, 1 } }, flowSlider)
+    return flow(p, prefix, y, 24, { { "Class-coloured names", "classNames" }, { "Text outline", "outline" } }, flowToggle)
+end
+
+local function sharedLookPage(p)
+    heading(p, 0, "For Cooldowns, Mana and My buffs")
+    local y = textLook(p, "look", -22)
+    heading(p, y - 16, "Windows with a look of their own")
+    for i, w in ipairs({ { "", "Cooldowns" }, { "mana", "Mana" }, { "buff", "My buffs" } }) do
+        local key = ns.OptionKey(w[1], "ownLook")
+        checkbox(p, (i - 1) * 140, y - 36, w[2], function() return ns.set[key] end, function(v) ns.set[key] = v ns.SyncLook() ns.RefreshOptions() end)
+            :SetWidth(130)
+    end
+    hint(p, y - 64, "A ticked window ignores the settings above; set it on its own Look page. Sizes, backgrounds and bar strength are always set per window there.")
+end
+
+local function looksPage(prefix)
+    return function(p)
+        local y = flow(p, prefix, 0, 42, {
+            { "Overall scale", "scale", 0.5, 2, 0.05, true }, { prefix == "buff" and "Most rows" or "Rows per column", "maxRows", 5, 40, 1 },
+            { "Row width", "width", 120, 400, 5 }, { "Row height", "rowHeight", 12, 36, 1 },
+            { "Space between rows", "spacing", 0, 10, 1 }, { "Space between spells", "groupGap", 0, 20, 1 },
+            { "Window background", "bgAlpha", 0, 1, 0.05, true }, { "Row background", "rowAlpha", 0, 1, 0.05, true },
+            { "Bar strength", "barAlpha", 0, 1, 0.05, true },
+        }, flowSlider)
+        y = flow(p, prefix, y - 2, 24, {
+            { "Bars", "showBars" }, { "Spell name above each group", "groupHeaders" }, { "Title bar", "showTitle" }, { "Grow upwards", "growUp" },
+        }, flowToggle) - 8
+        local own = ns.OptionKey(prefix, "ownLook")
+        checkbox(p, 0, y, "Own font, texture and names", function() return ns.set[own] end, function(v) ns.set[own] = v ns.SyncLook() ns.RefreshOptions() end)
+        local note = hint(p, y - 26, "Off: this window follows the Shared look page.")
+        local box = CreateFrame("Frame", nil, p)
+        box:SetPoint("TOPLEFT", 0, y - 28)
+        box:SetSize(480, 120)
+        textLook(box, prefix, 0)
+        onRefresh(function()
+            box:SetShown(ns.set[own] and true or false)
+            note:SetShown(not ns.set[own])
+        end)
+    end
+end
+
+-- The same first rows for every window.
+local function windowRows(p, on, where, locked, clickThrough)
+    toggle(p, 0, 0, "Show this window", on)
+    toggle(p, 0, -24, "Lock position", locked)
+    picker(p, 225, 0, "Where it shows", where, function() return ns.WHERE end)
+    if clickThrough then toggle(p, 0, -48, "Click through rows", clickThrough) end
 end
 
 local function cooldownBehaviour(p)
@@ -241,7 +266,7 @@ local function manaPlayers(p)
         toggle(p, (i - 1) % 2 * 225, -20 - math.floor((i - 1) / 2) * 22, def.label, def.key)
     end
     heading(p, -120, "Or choose per player")
-    hint(p, -138, "Click a name: auto (as chosen above), always, never. It is remembered for the next raid.")
+    hint(p, -138, "Click a name: auto (as chosen above), always or never. It is remembered.")
     local buttons = {}
     local empty = hint(p, -170, "")
     local function draw()
@@ -423,11 +448,6 @@ local function raidPage(p)
     local more = hint(p, -270, "Players, kill order, packs and automatic marking are set on the Marks page.")
     more:SetPoint("TOPLEFT", 225, -264)
     more:SetWidth(205)
-
-    heading(p, -312, "Rebuild the raid")
-    ns.TextButton(p, "Disband", 200, function() ns.Disband() end):SetPoint("TOPLEFT", 0, -332)
-    ns.TextButton(p, "Reinvite", 200, function() ns.Reinvite() end):SetPoint("TOPLEFT", 225, -332)
-    hint(p, -362, "Disband saves the raid, asks once more and removes everyone. Reinvite brings the same players back into their groups.")
 end
 
 local function choices(...)
@@ -436,41 +456,36 @@ local function choices(...)
     return function() return out end
 end
 
+local function handOutPage(p)
+    heading(p, 0, "Set master loot by itself, as raid leader")
+    toggle(p, 0, -20, "When I enter a raid", "lootAutoML")
+    toggle(p, 225, -20, "When I target a raid boss", "lootBossML")
+    field(p, 0, -50, "Master looter (empty: you)", function() return ns.set.lootML end, function(v) ns.set.lootML = v end)
+    picker(p, 225, -50, "Hand out items from", "lootThreshold", function() return { { 0, "Leave as it is" }, { 2, "Uncommon" }, { 3, "Rare" }, { 4, "Epic" } } end)
+    hint(p, -96, "On entering it happens once per raid, so a change by hand stays. Targeting a boss turns it on every time it is off. "
+        .. "Master loot that is already on is never changed.")
+    heading(p, -146, "Bank and disenchant buttons")
+    field(p, 0, -166, "Disenchanter", function() return ns.set.lootDE end, function(v) ns.set.lootDE = v end)
+    field(p, 225, -166, "Banker", function() return ns.set.lootBank end, function(v) ns.set.lootBank = v end)
+    hint(p, -212, "The buttons show while that character is in the group.")
+    heading(p, -244, "Safety")
+    picker(p, 0, -264, "Ask for a second click", "lootConfirm", function() return { { "all", "Everywhere" }, { "delete", "Only deleting" }, { "never", "Never" } } end)
+    hint(p, -310, "Everywhere: giving an item and deleting a history entry. Never: every click counts at once, and a given item cannot be taken back.")
+end
+
 local function lootWindowPage(p)
     heading(p, 0, "Loot window")
     toggle(p, 0, -20, "Use this addon's loot window", "lootWindow")
     toggle(p, 225, -20, "Post boss loot when I open it", "lootAnnounce")
     slider(p, 0, -50, "Scale", "lootScale", 0.6, 1.6, 0.05, true)
-    field(p, 0, -92, "Disenchanter, for the DE button", function() return ns.set.lootDE end, function(v) ns.set.lootDE = v end)
-    field(p, 225, -92, "Banker, for the Bank button", function() return ns.set.lootBank end, function(v) ns.set.lootBank = v end)
-    hint(p, -138, "The window opens at the mouse if the game option for that is on; otherwise drag it by its title. Switch it off if another addon shows the loot.")
-    heading(p, -186, "History")
-    toggle(p, 0, -206, "Save epic loot in raids", "lootLog")
-    toggle(p, 225, -206, "Best for whom, on item tooltips", "lootTooltip")
-    toggle(p, 0, -230, "Follow items I trade away", "lootTrade")
-    toggle(p, 225, -230, "Count from zero after each raid", "rollReset")
-    ns.TextButton(p, "Start fresh now", 200, function() ns.ResetNight() end):SetPoint("TOPLEFT", 0, -260)
-    ns.TextButton(p, "Resume the last raid", 200, function() ns.ResumeNight() end):SetPoint("TOPLEFT", 225, -260)
-    hint(p, -290, "A raid is over when you have left the group for 10 seconds. After Disband and Reinvite it continues by itself; "
-        .. "after any other break press Resume. The history itself is never cleared.")
-    heading(p, -342, "Confirm with a second click")
-    checkbox(p, 0, -362, "All windows",
-        function() return ns.set.lootConfirmLoot and ns.set.lootConfirmDist and ns.set.lootConfirmDelete end,
-        function(v)
-            ns.set.lootConfirmLoot, ns.set.lootConfirmDist, ns.set.lootConfirmDelete = v, v, v
-            ns.RefreshOptions()
-        end)
-    toggle(p, 225, -362, "Loot window (DE / Bank)", "lootConfirmLoot")
-    toggle(p, 0, -386, "Distribution (Give / DE / Bank)", "lootConfirmDist")
-    toggle(p, 225, -386, "Loot history (delete entry)", "lootConfirmDelete")
-end
-
-local function masterPage(p)
-    heading(p, 0, "Inside raid instances")
-    toggle(p, 0, -20, "Set master loot by itself", "lootAutoML")
-    field(p, 0, -50, "Master looter (empty: you)", function() return ns.set.lootML end, function(v) ns.set.lootML = v end)
-    picker(p, 225, -50, "Hand out items from", "lootThreshold", function() return { { 0, "Leave as it is" }, { 2, "Uncommon" }, { 3, "Rare" }, { 4, "Epic" } } end)
-    hint(p, -96, "Works for the raid leader, once when you enter each raid. If master loot is already on, or you change it later, it is left alone.")
+    hint(p, -92, "The window opens at the mouse if the game option for that is on; otherwise drag it by its title. Switch it off if another addon shows the loot.")
+    heading(p, -140, "History")
+    toggle(p, 0, -160, "Save epic loot in raids", "lootLog")
+    toggle(p, 225, -160, "Best for whom, on item tooltips", "lootTooltip")
+    toggle(p, 0, -184, "Follow items I trade away", "lootTrade")
+    toggle(p, 225, -184, "Count from zero after each raid", "rollReset")
+    hint(p, -212, "A raid is over when you have left the group for 10 seconds. After Disband and Reinvite it continues by itself. "
+        .. "Start fresh and Resume last are on the Rolls page. The history itself is never cleared.")
 end
 
 local function rollPage(p)
@@ -557,29 +572,41 @@ end
 
 ---------------------------------------------------------------- window
 
--- Cooldowns, Mana and Buffs each have the same kind of pages: what is listed, how it looks, how it behaves.
+-- Tab > group > page. A row of buttons only shows when there is something to choose. The keys are for ns.OpenOptions.
 local TABS = {
-    { key = "cooldowns", label = "Cooldowns", width = 70, { "Spells", spellsPage }, { "Look", looksPage("") }, { "Behaviour", cooldownBehaviour } },
-    { key = "mana", label = "Mana", width = 46, { "Players", manaPlayers }, { "Look", looksPage("mana") }, { "Behaviour", manaBehaviour } },
-    { key = "buffs", label = "Buffs", width = 46, { "Buffs shown", buffChoice }, { "Look", looksPage("buff") }, { "Behaviour", buffBehaviour } },
-    { key = "invites", label = "Invites", width = 50, { "Invites", groupPage } },
-    { key = "raid", label = "Raid", width = 42, { "Raid", raidPage } },
-    { key = "loot", label = "Loot", width = 42, { "Rolls", rollPage }, { "Loot window", lootWindowPage }, { "Master loot", masterPage } },
-    { key = "menu", label = "Menu & bars", width = 78, { "Menu", menuPage } },
+    { key = "windows", label = "Windows", width = 70,
+        { key = "cooldowns", label = "Cooldowns", { "Spells", spellsPage }, { "Look", looksPage("") }, { "Behaviour", cooldownBehaviour } },
+        { key = "mana", label = "Mana", { "Players", manaPlayers }, { "Look", looksPage("mana") }, { "Behaviour", manaBehaviour } },
+        { key = "buffs", label = "My buffs", { "Buffs shown", buffChoice }, { "Look", looksPage("buff") }, { "Behaviour", buffBehaviour } },
+        { key = "look", label = "Shared look", { "Shared look", sharedLookPage } } },
+    { key = "group", label = "Group", width = 60, { { "Invites", groupPage }, { "Raid", raidPage } } },
+    { key = "loot", label = "Loot", width = 60, { { "Handing out", handOutPage }, { "Rolls", rollPage }, { "Window & history", lootWindowPage } } },
+    { key = "menu", label = "Menu & bars", width = 90, { { "Menu", menuPage } } },
 }
 local current = 1
 
-local function selectTab(index, sub)
+local function light(b, on) b.text:SetTextColor(on and 0.31 or 0.8, on and 0.76 or 0.8, on and 0.97 or 0.8) end
+
+-- Without a group or page the last one of that tab opens.
+local function selectTab(index, group, sub)
     current = index
-    local function light(b, on) b.text:SetTextColor(on and 0.31 or 0.8, on and 0.76 or 0.8, on and 0.97 or 0.8) end
-    for i, tab in ipairs(TABS) do
-        light(tabs[i], i == index)
-        if i == index then tab.sub = sub or tab.sub or 1 end
-        for j, page in ipairs(pages[i]) do
-            page:SetShown(i == index and j == tab.sub)
-            if page.button then
-                page.button:SetShown(i == index)
-                light(page.button, j == tab.sub)
+    local tab = TABS[index]
+    tab.at = group or tab.at or 1
+    tab[tab.at].at = sub or tab[tab.at].at or 1
+    for i, t in ipairs(TABS) do
+        light(t.button, i == index)
+        for j, g in ipairs(t) do
+            local open = i == index and j == t.at
+            if g.button then
+                g.button:SetShown(i == index)
+                light(g.button, open)
+            end
+            for k, page in ipairs(g) do
+                page.frame:SetShown(open and k == g.at)
+                if page.button then
+                    page.button:SetShown(open)
+                    light(page.button, k == g.at)
+                end
             end
         end
     end
@@ -589,21 +616,28 @@ local function create()
     win = ns.Window("CrusaderRaidToolsOptions", "Options", 530, 600)
     local x = 20
     for i, tab in ipairs(TABS) do
-        tabs[i] = ns.TextButton(win, tab.label, tab.width, function() selectTab(i) end)
-        tabs[i]:SetPoint("TOPLEFT", x, -34)
+        tab.button = ns.TextButton(win, tab.label, tab.width, function() selectTab(i) end)
+        tab.button:SetPoint("TOPLEFT", x, -34)
         x = x + tab.width + 4
-        pages[i] = {}
-        for j, def in ipairs(tab) do
-            local page = CreateFrame("Frame", nil, win)
-            page:SetPoint("TOPLEFT", 20, #tab > 1 and -92 or -68)
-            page:SetPoint("BOTTOMRIGHT", -20, 10)
-            pages[i][j] = page
+        for j, group in ipairs(tab) do
+            local y = -60
             if #tab > 1 then
-                page.button = ns.TextButton(win, def[1], 80, function() selectTab(i, j) end)
-                page.button:SetPoint("TOPLEFT", 20 + (j - 1) * 84, -60)
-                page.button:SetHeight(18)
+                group.button = ns.TextButton(win, group.label, 90, function() selectTab(i, j) end)
+                group.button:SetPoint("TOPLEFT", 20 + (j - 1) * 94, y)
+                group.button:SetHeight(18)
+                y = y - 22
             end
-            def[2](page)
+            for k, page in ipairs(group) do
+                if #group > 1 then
+                    page.button = ns.TextButton(win, page[1], 100, function() selectTab(i, j, k) end)
+                    page.button:SetPoint("TOPLEFT", 20 + (k - 1) * 104, y)
+                    page.button:SetHeight(18)
+                end
+                page.frame = CreateFrame("Frame", nil, win)
+                page.frame:SetPoint("TOPLEFT", 20, y - (#group > 1 and 30 or 8))
+                page.frame:SetPoint("BOTTOMRIGHT", -20, 10)
+                page[2](page.frame)
+            end
         end
     end
     local test = ns.TextButton(win, "Test mode", 62, function() SlashCmdList["CRUSADERRAIDTOOLS"]("test") end)
@@ -611,13 +645,16 @@ local function create()
     selectTab(1)
 end
 
--- Opens the options on one tab; a second time closes them.
+-- Opens the options on a tab, or on the first page of a group; a second time closes them.
 function ns.OpenOptions(key)
     if not win then create() end
-    local at = 1
-    for i, tab in ipairs(TABS) do if tab.key == key then at = i end end
-    if win:IsShown() and current == at then win:Hide() return end
-    selectTab(at)
+    local at, group = 1, nil
+    for i, tab in ipairs(TABS) do
+        if tab.key == key then at, group = i, nil end
+        for j, g in ipairs(tab) do if g.key == key then at, group = i, j end end
+    end
+    if win:IsShown() and current == at and (not group or TABS[at].at == group) then win:Hide() return end
+    selectTab(at, group, group and 1)
     ns.RefreshOptions()
     win:Show()
 end

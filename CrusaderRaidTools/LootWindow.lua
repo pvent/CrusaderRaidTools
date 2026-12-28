@@ -79,11 +79,11 @@ local quick -- { key, till } of the button pressed once
 local function assigned(kind) return ns.set[QUICK[kind]] ~= "" and ns.FindMember(ns.set[QUICK[kind]]) or nil end
 local function quickSure(key) return quick ~= nil and quick.key == key and GetTime() <= quick.till end
 
--- key: which button. confirmKey: setting for double-click confirmation. open: gets the item ready, for the loot window.
-local function quickAward(kind, key, confirmKey, open)
+-- key: which button. open: gets the item ready, for the loot window.
+local function quickAward(kind, key, open)
     local m = assigned(kind)
     if not m then return end
-    if not ns.set[confirmKey] or quickSure(key) then
+    if ns.set.lootConfirm ~= "all" or quickSure(key) then
         quick = nil
         if not open or open() then ns.Award(m.name, kind) end
     else
@@ -92,12 +92,12 @@ local function quickAward(kind, key, confirmKey, open)
     end
     ns.RefreshRolls()
 end
-local function quickTooltip(b, kind, confirmKey)
+local function quickTooltip(b, kind)
     local m = assigned(kind)
     if not m then return end
     GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
     GameTooltip:AddLine((kind == "BANK" and "To the bank: " or "To be disenchanted: ") .. m.name)
-    GameTooltip:AddLine((ns.set[confirmKey] and "Press twice. " or "Press once to give. ") .. "Does not count as a win.", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine((ns.set.lootConfirm == "all" and "Press twice. " or "Press once to give. ") .. "Does not count as a win.", 0.8, 0.8, 0.8)
     GameTooltip:Show()
 end
 
@@ -232,11 +232,11 @@ local function createLoot()
             local b
             b = ns.TextButton(row, def[2], 36, function()
                 local link = row.link
-                quickAward(b.kind, b.kind .. row.slot, "lootConfirmLoot", function() return link and ns.OpenItem(link, copies(tonumber(link:match("item:(%d+)")))) end)
+                quickAward(b.kind, b.kind .. row.slot, function() return link and ns.OpenItem(link, copies(tonumber(link:match("item:(%d+)")))) end)
             end)
             b.kind, b.label = def[1], def[2]
             b:SetHeight(15)
-            b:HookScript("OnEnter", function() quickTooltip(b, b.kind, "lootConfirmLoot") end)
+            b:HookScript("OnEnter", function() quickTooltip(b, b.kind) end)
             b:HookScript("OnLeave", function() GameTooltip:Hide() end)
             row.quick[n] = b
         end
@@ -385,7 +385,7 @@ local function rowTooltip(row)
 end
 
 local function give(c)
-    if ns.set.lootConfirmDist and (not armed or armed.name ~= c.name or GetTime() > armed.till) then
+    if ns.set.lootConfirm == "all" and (not armed or armed.name ~= c.name or GetTime() > armed.till) then
         armed = { name = c.name, till = GetTime() + CONFIRM }
         C_Timer.After(CONFIRM + 0.1, ns.RefreshRolls)
     else
@@ -533,11 +533,11 @@ local function createDist()
         for i, c in ipairs(candidates(ns.Session())) do if c.name == name then offset = i - 1 end end
         drawDist()
     end)
-    dist.quick = { button("", 74, 242, function() quickAward("DE", "DE", "lootConfirmDist") end), button("", 50, 320, function() quickAward("BANK", "BANK", "lootConfirmDist") end) }
+    dist.quick = { button("", 74, 242, function() quickAward("DE", "DE") end), button("", 50, 320, function() quickAward("BANK", "BANK") end) }
     for i, kind in ipairs({ "DE", "BANK" }) do
         local b = dist.quick[i]
         b.kind = kind
-        b:HookScript("OnEnter", function() quickTooltip(b, kind, "lootConfirmDist") end)
+        b:HookScript("OnEnter", function() quickTooltip(b, kind) end)
         b:HookScript("OnLeave", function() GameTooltip:Hide() end)
     end
     dist.tie = button("Reroll tie", 70, 374, function() ns.RollTie() end)
