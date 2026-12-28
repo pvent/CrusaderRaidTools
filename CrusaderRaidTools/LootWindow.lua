@@ -283,20 +283,66 @@ ns.On("PLAYER_ENTERING_WORLD", function()
     warned = true
 end)
 
-ns.On("LOOT_OPENED", function()
-    if GetNumLootItems() == 0 then CloseLoot() return end
-    if ns.set.lootWindow then
-        if not loot then createLoot() end
-        loot:SetScale(ns.set.lootScale)
-        if GetCVar("lootUnderMouse") == "1" then
-            local x, y = GetCursorPosition()
-            local scale = loot:GetEffectiveScale()
-            loot:ClearAllPoints()
-            loot:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale - 30, y / scale + 30)
+local lootOpen, lootToken, lastQuick = false, 0, 0
+
+local function autoLootOn(flag)
+    if flag ~= nil then return flag and true or false end
+    return (GetCVar("autoLootDefault") == "1") ~= (IsModifiedClick("AUTOLOOTTOGGLE") and true or false)
+end
+
+local function hasManualLoot()
+    for slot = 1, GetNumLootItems() do
+        if handedOut(slot) then return true end
+    end
+    return false
+end
+
+-- Picks up everything that does not need to be handed out; returns true if nothing needs the window.
+local function quickLoot(flag)
+    if not ns.set.lootQuick or not autoLootOn(flag) then return false end
+    local count = GetNumLootItems()
+    if count == 0 then return true end
+    local manual = hasManualLoot()
+    if GetTime() - lastQuick >= 0.15 then
+        lastQuick = GetTime()
+        for slot = count, 1, -1 do
+            if not handedOut(slot) then LootSlot(slot) end
         end
-        loot.title:SetText(UnitExists("target") and UnitIsDead("target") and UnitName("target") or "Loot")
-        loot:Show()
-        drawLoot()
+    end
+    return not manual
+end
+
+local function showLoot()
+    if not ns.set.lootWindow or not lootOpen or GetNumLootItems() == 0 then return end
+    if not loot then createLoot() end
+    loot:SetScale(ns.set.lootScale)
+    if GetCVar("lootUnderMouse") == "1" then
+        local x, y = GetCursorPosition()
+        local scale = loot:GetEffectiveScale()
+        loot:ClearAllPoints()
+        loot:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale - 30, y / scale + 30)
+    end
+    loot.title:SetText(UnitExists("target") and UnitIsDead("target") and UnitName("target") or "Loot")
+    loot:Show()
+    drawLoot()
+end
+
+ns.On("LOOT_READY", function(autoLoot)
+    if GetNumLootItems() == 0 then return end
+    quickLoot(autoLoot)
+end)
+
+ns.On("LOOT_OPENED", function(autoLoot)
+    if GetNumLootItems() == 0 then CloseLoot() return end
+    lootOpen, lootToken = true, lootToken + 1
+    if quickLoot(autoLoot) then
+        if not ns.set.lootWindow and LootFrame and LootFrame:IsShown() then LootFrame:Hide() end
+        local token = lootToken
+        C_Timer.After(0.35, function()
+            if lootOpen and lootToken == token and GetNumLootItems() > 0 then showLoot() end
+        end)
+    else
+        showLoot()
     end
     if ns.set.lootAnnounce and ns.IsMasterLooter() then
         local from = GetLootSourceInfo and GetLootSourceInfo(1) or UnitGUID("target")
@@ -306,7 +352,7 @@ end)
 ns.On("LOOT_SLOT_CLEARED", drawLoot)
 ns.On("LOOT_SLOT_CHANGED", drawLoot)
 ns.On("LOOT_CLOSED", function()
-    quick = nil
+    lootOpen, lastQuick, quick = false, 0, nil
     if loot then loot:Hide() end
     local s = ns.Session()
     if dist and dist:IsShown() and s and (s.mine or s.give) and (s.state == "pick" or s.left <= 0) then dist:Hide() end -- nothing started yet, or all given
