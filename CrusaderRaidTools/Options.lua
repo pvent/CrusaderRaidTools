@@ -477,14 +477,15 @@ local function lootWindowPage(p)
     heading(p, 0, "Loot window")
     toggle(p, 0, -20, "Use this addon's loot window", "lootWindow")
     toggle(p, 225, -20, "Post boss loot when I open it", "lootAnnounce")
-    slider(p, 0, -50, "Scale", "lootScale", 0.6, 1.6, 0.05, true)
-    hint(p, -92, "The window opens at the mouse if the game option for that is on; otherwise drag it by its title. Switch it off if another addon shows the loot.")
-    heading(p, -140, "History")
-    toggle(p, 0, -160, "Save epic loot in raids", "lootLog")
-    toggle(p, 225, -160, "Best for whom, on item tooltips", "lootTooltip")
-    toggle(p, 0, -184, "Follow items I trade away", "lootTrade")
-    toggle(p, 225, -184, "Count from zero after each raid", "rollReset")
-    hint(p, -212, "A raid is over when you have left the group for 10 seconds. After Disband and Reinvite it continues by itself. "
+    toggle(p, 0, -44, "Quick loot (pick up at once)", "lootQuick")
+    slider(p, 0, -74, "Scale", "lootScale", 0.6, 1.6, 0.05, true)
+    hint(p, -116, "The window opens at the mouse if the game option for that is on; otherwise drag it by its title. Quick loot picks up everything that does not need to be handed out and skips the window. Switch the window off if another addon shows the loot.")
+    heading(p, -172, "History")
+    toggle(p, 0, -192, "Save epic loot in raids", "lootLog")
+    toggle(p, 225, -192, "Best for whom, on item tooltips", "lootTooltip")
+    toggle(p, 0, -216, "Follow items I trade away", "lootTrade")
+    toggle(p, 225, -216, "Count from zero after each raid", "rollReset")
+    hint(p, -244, "A raid is over when you have left the group for 10 seconds. After Disband and Reinvite it continues by itself. "
         .. "Start fresh and Resume last are on the Rolls page. The history itself is never cleared.")
 end
 
