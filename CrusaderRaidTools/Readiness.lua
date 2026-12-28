@@ -32,6 +32,8 @@ local function buildSets()
 end
 
 -- Own weapon is read directly. For others: "ok" when we saw it applied, otherwise unknown.
+local remote = {} -- [guid] = { at = GetTime(), food, flask, oil, buffs = {}, blessings = {}, left = {} }
+
 local function checkOil(m, r)
     if not ns.set.trackOils then return end
     if m.isPlayer then
@@ -44,8 +46,37 @@ local function checkOil(m, r)
     if left > 0 then
         r.oil, r.left.oil, r.icon.oil = "ok", left, oil.id and select(3, GetSpellInfo(oil.id)) or nil
     else
-        r.oil = "unknown"
+        local rep = remote[m.guid]
+        if rep and GetTime() - rep.at < 120 and rep.oil then
+            r.oil = rep.oil
+            if rep.left.oil then r.left.oil = math.max(0, rep.left.oil - (GetTime() - rep.at)) end
+        else
+            r.oil = "unknown"
+        end
     end
+end
+
+local function fromRemote(m, expected, rep)
+    local r = { m = m, icon = {}, left = {}, blessings = {}, blessCount = 0 }
+    local age = GetTime() - rep.at
+    r.food, r.flask = rep.food or "missing", rep.flask or "missing"
+    for k, secs in pairs(rep.left) do r.left[k] = math.max(0, secs - age) end
+    for slot in pairs(rep.blessings) do r.blessings[slot], r.blessCount = true, r.blessCount + 1 end
+    for _, buff in ipairs(ns.RAID_BUFFS) do
+        if buff.key == "bless" then
+            if r.blessCount > 0 then r.bless = "ok"
+            elseif expected.bless then r.bless = "missing" end
+        elseif rep.buffs[buff.key] then
+            r[buff.key] = "ok"
+        elseif expected[buff.key] and not (buff.mana and ns.NO_MANA[m.class]) then
+            r[buff.key] = "missing"
+        end
+    end
+    for _, buff in ipairs(ns.EXTRA_BUFFS) do r[buff.key] = rep.buffs[buff.key] and "ok" or "missing" end
+    r.blessMax = math.min(expected.paladins, #ns.BLESSINGS)
+    if r.bless == "ok" and r.blessCount < r.blessMax then r.bless = "partial" end
+    if ns.set.trackOils and rep.oil then r.oil = rep.oil end
+    return r
 end
 
 -- result[column] = "ok" | "partial" | "missing" | nil (not expected), plus icons and minutes left.
@@ -53,7 +84,12 @@ local function checkMember(m, expected)
     local r = { m = m, icon = {}, left = {}, blessings = {}, blessCount = 0 }
     if not m.online then r.skip = "Offline" return r end
     if m.dead then r.skip = "Dead" return r end
-    if not m.isPlayer and not UnitIsVisible(m.unit) then r.skip = "Too far away" return r end
+    if not m.isPlayer and not UnitIsVisible(m.unit) then
+        local rep = remote[m.guid]
+        if rep and GetTime() - rep.at < 120 then return fromRemote(m, expected, rep) end
+        r.skip = "Too far away"
+        return r
+    end
     local found = {}
     for i = 1, 40 do
         local name, icon, _, _, _, expires, source, _, _, id = UnitBuff(m.unit, i)
@@ -336,5 +372,87 @@ function ns.ShowReadiness(keepOpen)
     if win:IsShown() and not keepOpen then win:Hide() return end
     win:Show()
     ns.UpdateRoster()
+    ns.AskReadiness()
     ns.RefreshReadiness()
 end
+
+---------------------------------------------------------------- sharing readiness across the group
+
+local lastSent, lastAsked, lastText = 0, 0, nil
+local STATE_CODE = { missing = "0", partial = "1", ok = "2" }
+local CODE_STATE = { ["0"] = "missing", ["1"] = "partial", ["2"] = "ok" }
+
+local function packState(state, secs)
+    local code = STATE_CODE[state] or "0"
+    if code == "2" and secs and secs > 0 then return "2:" .. math.floor(secs / 60 + 0.5) end
+    return code
+end
+
+local function packOwnReadiness()
+    if not sets then buildSets() end
+    local me = ns.byGuid[UnitGUID("player")]
+    if not me or me.dead then return end
+    local r = checkMember(me, { paladins = #ns.BLESSINGS })
+    local main = { packState(r.food, r.left.food), packState(r.flask, r.left.flask), packState(r.oil, r.left.oil) }
+    local buffs, bless = {}, {}
+    for _, buff in ipairs(ns.RAID_BUFFS) do
+        if buff.key ~= "bless" and r[buff.key] == "ok" then
+            buffs[#buffs + 1] = buff.key .. (r.left[buff.key] and ":" .. math.floor(r.left[buff.key] / 60 + 0.5) or "")
+        end
+    end
+    for _, buff in ipairs(ns.EXTRA_BUFFS) do
+        if r[buff.key] == "ok" then buffs[#buffs + 1] = buff.key end
+    end
+    for slot in pairs(r.blessings) do bless[#bless + 1] = tostring(slot) end
+    table.sort(bless)
+    return table.concat(main, ",") .. ";" .. table.concat(buffs, ",") .. ";" .. table.concat(bless, ",")
+end
+
+local function sendOwnReadiness(force)
+    if not IsInGroup() and not IsInRaid() then return end
+    local text = packOwnReadiness()
+    if not text or (not force and text == lastText and GetTime() - lastSent < 30) then return end
+    lastText, lastSent = text, GetTime()
+    ns.Send("R~" .. UnitGUID("player") .. "~" .. text)
+end
+
+function ns.AskReadiness()
+    if not IsInGroup() and not IsInRaid() or GetTime() - lastAsked < 5 then return end
+    lastAsked = GetTime()
+    ns.Send("R~" .. UnitGUID("player") .. "~?")
+    sendOwnReadiness(true)
+end
+
+ns.OnMessage("R", function(m, rest)
+    if rest == "?" then
+        C_Timer.After(0.2 + math.random() * 1.5, function() sendOwnReadiness(true) end)
+        return
+    end
+    local main, buffs, bless = rest:match("^([^;]*);([^;]*);([^;]*)$")
+    if not main then return end
+    local f, fl, o = main:match("^([^,]+),([^,]+),([^,]+)$")
+    if not f then return end
+    local rep = { at = GetTime(), buffs = {}, blessings = {}, left = {} }
+    local function read(key, raw)
+        local code, mins = raw:match("^([012]):?(%d*)$")
+        rep[key] = CODE_STATE[code]
+        if mins and mins ~= "" then rep.left[key] = tonumber(mins) * 60 end
+    end
+    read("food", f)
+    read("flask", fl)
+    read("oil", o)
+    for part in buffs:gmatch("[^,]+") do
+        local key, mins = part:match("^([%w_]+):?(%d*)$")
+        if key then
+            rep.buffs[key] = true
+            if mins and mins ~= "" then rep.left[key] = tonumber(mins) * 60 end
+        end
+    end
+    for slot in bless:gmatch("%d+") do rep.blessings[tonumber(slot)] = true end
+    remote[m.guid] = rep
+    ns.RefreshReadiness()
+end)
+
+ns.On("UNIT_AURA", function(unit)
+    if unit == "player" and not InCombatLockdown() and GetTime() - lastSent >= 3 then sendOwnReadiness(false) end
+end)
