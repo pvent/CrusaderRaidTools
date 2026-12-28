@@ -20,7 +20,7 @@ the log parser does not need it.
   in range; for a key, make a macro with `/click CrusaderRaidToolsBuffNext`. Paladins change the blessing
   for a class with the mouse wheel. The icons at the top choose which of your buffs are listed, with optional ones that are
   off at first: Shadow Protection, Thorns (tanks only), Amplify or Dampen Magic, Unending Breath, Water Breathing and
-  Water Walking. The **Buffs** button on the tracker opens the list at any time out of combat. It hides in combat, because the game does not allow click-casting changes then.
+  Water Walking. **My buffs** on the quick bar opens the list at any time out of combat. It hides in combat, because the game does not allow click-casting changes then.
   A paladin with blessing assignments only sees those (see Blessings below).
 - **Mana:** a window with the mana of your healers, lowest first, with the average in its title and an icon for Innervate and
   drinking. **Edit** chooses who is watched: healers, mages, shadow priests, balance druids and others by group, and
@@ -32,9 +32,11 @@ the log parser does not need it.
 - **Boss assignments:** tanks, healers, interrupts, Misdirection and boss-specific jobs for every raid boss, posted to
   the raid or whispered to each player. **Suggest** fills the standard jobs from the roles in the prep audit.
 - **One window** with a menu on the left: Audit, Check, Assign, Blessings, Marks, Loot, Rolls, Invites, Breaks and Options are pages of it.
-  A small **quick bar** on the screen opens any page directly, or starts as one expandable button (left-click for the main window, right-click to expand). Menu and bar can show full text, a letter or icons;
-  text, letters, order and which buttons are on the bar are set in Options -> Menu & bars.
-- **Bars:** the Bars button on the quick bar turns the cooldowns, Mana, My buffs, the marks bar and the quick bar on or off, and sets where
+- **Quick bar:** a small bar on the screen for things you do often: import soft reserves or a roster, invite the guild, disband, reinvite,
+  loot history, audit and My buffs. Eight more can be added, such as a ready check. The first button, CRT, opens the window. The bar can
+  also be that one button, with the rest after a right-click. Which buttons show, their text, letter and order are set in
+  Options -> Menu & bars, as full text, a letter or icons. Disband and Invite ask once more.
+- **Bars:** `/crt bars`, or a Bars button you can add to the quick bar, turns the cooldowns, Mana, My buffs, the marks bar and the quick bar on or off, and sets where
   each one shows: always, in any group, in a raid group, inside raids, inside dungeons, both, in the open world or never.
   Right-click it for all on or off.
 - **Raid marks:** fixed marks on players, the next mark of your kill order on mobs you point at, and automatic

@@ -2,7 +2,7 @@
 local _, ns = ...
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local HEADER = 22
+local HEADER = 17
 
 ---------------------------------------------------------------- shared helpers
 
@@ -311,10 +311,7 @@ function ns.RefreshTracker()
     tracker:SetScale(s.scale)
     tracker.bg:SetVertexColor(0.04, 0.05, 0.07, s.bgAlpha)
     tracker.header:SetShown(s.showTitle)
-    tracker.buffs:SetShown(s.width >= 160)
-    tracker.info:SetPoint("RIGHT", s.width >= 160 and tracker.buffs or tracker.ready, "LEFT", -4, 0)
-    local done, total = ns.TalentProgress()
-    tracker.info:SetText(ns.testMode and "TEST" or done < total and string.format("Talents |cffffffff%d/%d|r", done, total) or "")
+    tracker.info:SetText(ns.testMode and "Cooldowns  TEST" or "Cooldowns")
 
     local top = s.showTitle and HEADER or 0
     local col, y, count, tallest = 0, 0, 0, 0
@@ -369,21 +366,20 @@ function ns.CreateTracker()
     tracker.header = h
     local fill = ns.Fill(h, "BACKGROUND", 0.06, 0.07, 0.09, 1)
     fill:SetAllPoints()
-    -- Buttons keep their size; the text only gets the room that is left, so nothing overlaps.
-    local gear = ns.TextButton(h, "Options", 48, function() ns.OpenOptions("cooldowns") end)
-    gear:SetPoint("RIGHT", -2, 0)
-    gear:SetHeight(18)
-    local ready = ns.TextButton(h, "Check", 40, function() ns.ShowReadiness() end)
-    ready:SetPoint("RIGHT", gear, "LEFT", -3, 0)
-    ready:SetHeight(18)
-    tracker.ready = ready
-    tracker.buffs = ns.TextButton(h, "Buffs", 38, function() ns.TogglePanel("buffs") end)
-    tracker.buffs:SetPoint("RIGHT", ready, "LEFT", -3, 0)
-    tracker.buffs:SetHeight(18)
     tracker.info = ns.Text(h, 11)
     tracker.info:SetPoint("LEFT", 6, 0)
-    tracker.info:SetPoint("RIGHT", ready, "LEFT", -4, 0)
     tracker.info:SetTextColor(0.7, 0.76, 0.82)
+    h:EnableMouse(true)
+    h:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then ns.OpenOptions("cooldowns") end end)
+    h:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(h, "ANCHOR_TOPLEFT")
+        GameTooltip:AddLine("Cooldowns")
+        GameTooltip:AddLine("Drag to move. Right-click: options.", 1, 1, 1)
+        local done, total = ns.TalentProgress()
+        if done < total then GameTooltip:AddLine(string.format("Talents known for %d of %d players.", done, total), 0.7, 0.76, 0.82) end
+        GameTooltip:Show()
+    end)
+    h:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ns.MakeMovable(tracker, h, "tracker", function() return ns.set.locked end, function() return ns.set.growUp end)
     ns.RestorePosition(tracker, "tracker", "CENTER", 320, 0)
 end

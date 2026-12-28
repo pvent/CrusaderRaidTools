@@ -118,7 +118,7 @@ end
 local function initDB()
     if type(CrusaderRaidToolsDB) ~= "table" then CrusaderRaidToolsDB = {} end
     local db = CrusaderRaidToolsDB
-    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "pally", "manaWatch", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "night", "reserves", "gearSets", "regroup", "barButtons", "pages", "packs", "settings", "enabled", "order", "pos" }) do
+    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "pally", "manaWatch", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "night", "reserves", "gearSets", "regroup", "pages", "quick", "packs", "settings", "enabled", "order", "pos" }) do
         if type(db[field]) ~= "table" then db[field] = {} end
     end
     -- Up to 2.4 the invite keywords were separated by spaces.
@@ -148,6 +148,7 @@ local function initDB()
         if not seen[sp.key] then order[#order + 1] = sp.key end
     end
     db.order = order
+    db.barButtons = nil -- up to 2.13 the quick bar had the pages of the window
     ns.db, ns.set = db, db.settings
     -- Up to 2.12 every window had its own look. The cooldowns become the shared one; windows that differ keep theirs.
     if not db.sharedLook then
