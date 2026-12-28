@@ -16,10 +16,12 @@ local page = "PLAYERS"  -- or the key of a raid
 local packOffset = 0
 local lastRaid = {}     -- [tier label] = raid shown last
 local tries = {}        -- [player guid] = { t, n }
+local yielded = {}      -- [icon] = true: user moved or cleared this mark by hand
 local paused            -- why the fixed marks are not being kept
 
 local function resume()
     wipe(tries)
+    wipe(yielded)
     paused = nil
 end
 
@@ -45,22 +47,36 @@ local function fixedMarks()
     return out
 end
 
+function M.OnManualMark(unit, guid, icon)
+    if not ns.set.markKeep then return end
+    local marks = fixedMarks()
+    if icon and icon > 0 and marks[icon] and marks[icon].guid ~= guid then
+        yielded[icon] = true
+    elseif icon == 0 then
+        for i, m in pairs(marks) do
+            if m.guid == guid then yielded[i] = true end
+        end
+    end
+end
+
 local function keepMarks()
     if not ns.set.markKeep or not IsInGroup() then resume() return end
     if paused or not mayMark() or not M.AmPrimary() then return end
     local now = GetTime()
     for icon, m in pairs(fixedMarks()) do
-        local try = tries[m.guid]
-        if GetRaidTargetIndex(m.unit) ~= icon and UnitIsVisible(m.unit) and (not try or now - try.t >= RETRY) then
-            local n = try and now - try.t < QUICK and try.n + 1 or 1
-            if n > MAX_TRIES then
-                paused = "Paused: the mark on " .. m.name .. " keeps getting changed."
-                ns.Say(string.format("The %s mark on %s keeps getting changed, probably by another addon or player. "
-                    .. "Fixed marks are paused until you change them or press 'Mark now'.", NAMES[icon]:lower(), m.name))
-                return
+        if not yielded[icon] then
+            local try = tries[m.guid]
+            if GetRaidTargetIndex(m.unit) ~= icon and UnitIsVisible(m.unit) and (not try or now - try.t >= RETRY) then
+                local n = try and now - try.t < QUICK and try.n + 1 or 1
+                if n > MAX_TRIES then
+                    paused = "Paused: the mark on " .. m.name .. " keeps getting changed."
+                    ns.Say(string.format("The %s mark on %s keeps getting changed, probably by another addon or player. "
+                        .. "Fixed marks are paused until you change them or press 'Mark now'.", NAMES[icon]:lower(), m.name))
+                    return
+                end
+                tries[m.guid] = { t = now, n = n }
+                M.AutoSetMark(m.unit, icon)
             end
-            tries[m.guid] = { t = now, n = n }
-            SetRaidTarget(m.unit, icon)
         end
     end
 end
