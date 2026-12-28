@@ -31,10 +31,10 @@ the log parser does not need it.
 - **Prep audit:** how well everybody's gear, enchants and gems fit the raid you are doing (see below).
 - **Boss assignments:** tanks, healers, interrupts, Misdirection and boss-specific jobs for every raid boss, posted to
   the raid or whispered to each player. **Suggest** fills the standard jobs from the roles in the prep audit.
-- **One window** with a menu on the left: Audit, Check, Assign, Blessings, Marks, Loot, Rolls, Invites, Breaks and Options are pages of it.
+- **One window** with a menu on the left: Audit, Check, Assign, Blessings, Marks, Loot, Rolls, Invites, Summon, Breaks and Options are pages of it.
 - **Quick bar:** a small bar on the screen for things you do often: import soft reserves or a roster, invite the guild, disband, reinvite,
-  loot history, audit and My buffs. Eight more can be added, such as a ready check. The first button, CRT, opens the window. The bar can
-  also be that one button, with the rest after a right-click. Which buttons show, their text, letter and order are set in
+  loot history, audit and My buffs. Nine more can be added, such as a ready check or Summon. The first button, CRT, opens the window. The bar can
+  also be that one button, with the rest after a right-click. Which buttons show, their icon, text, letter and order are set in
   Options -> Menu & bars, as full text, a letter or icons. Disband and Invite ask once more. New users start with the one button.
 - **Bars:** `/crt bars`, or a Bars button you can add to the quick bar, turns the cooldowns, Mana, My buffs, the marks bar and the quick bar on or off, and sets where
   each one shows: always, in any group, in a raid group, inside raids, inside dungeons, both, in the open world or never.
@@ -47,10 +47,10 @@ the log parser does not need it.
 - **Loot history:** epic items and tier tokens looted in raids, who got them and how, and who gains most from an item (see below).
 - **Disband and reinvite:** removes everyone and brings the same raid back, with groups, assistants and master loot.
   The buttons are on the Invites page.
-- **Warlock summon queue:** group members type `123` in party or raid chat and appear on your summon list (also `/crt summon` or a quick bar button, off by default).
-  Left-click a name to target them and start Ritual of Summoning; right-click removes them. Nearby players drop off the list automatically (30 or 50 yards, or off).
-  Optional whispers and raid chat when a ritual starts. Other warlocks with CRT show `SUMMONING` status. `/shelper` runs the same commands as `/crt summon`.
-  The queue is saved across `/reload`; Summon Helper settings are imported once.
+- **Warlock summon queue:** the **Summon** page lists group members who type `123` in the group chat. A click on a name targets the player and
+  casts Ritual of Summoning, a right-click removes the name. Players close to you leave the list by themselves. The start of a ritual is announced,
+  and other warlocks with this addon or SummonHelper see who is being summoned. Keywords, range, texts and where they go are set in Options -> Summon.
+  The list is kept across `/reload`. In combat it still collects names, but the game does not allow the clicks. It replaces the SummonHelper addon, so switch that one off.
 - **Group tools (off by default):** invite on a keyword, invite the guild by rank, automatic assist by guild rank
   and for a list of names. You choose where keywords count: whispers, guild, officer, say and yell, or any channel
   by name. Every list is separated by commas.
@@ -59,9 +59,9 @@ the log parser does not need it.
 - **Boss pull history** of who was missing consumables or buffs, with kill or wipe and the length.
 - **Unrecognised buffs:** at a boss pull, long buffs on players who seem to lack food or a flask are saved, so missing IDs can be added (`/crt unknown`).
 - **Auto combat log:** automatically turns on `/combatlog` when you enter a raid or dungeon (Options -> Group -> Raid).
-- **Options** have four tabs. *Windows*: what Cooldowns, Mana and My buffs list, their size and behaviour, and one shared look (font,
+- **Options** have five tabs. *Windows*: what Cooldowns, Mana and My buffs list, their size and behaviour, and one shared look (font,
   texture, names) that each window can replace with its own. *Group*: invites and raid settings. *Loot*: handing out, rolls, window and
-  history. *Menu & bars*. Test mode, on the Windows tab, shows made-up players in Cooldowns and Mana.
+  history. *Summon*. *Menu & bars*. Test mode, on the Windows tab, shows made-up players in Cooldowns and Mana.
 - **Minimap button:** click for the window, right-click to show or hide the cooldowns.
 
 ## Commands
@@ -92,7 +92,7 @@ the log parser does not need it.
 | `/crt rolls` | Soft reserves and the items won this raid |
 | `/crt rolls reset`, `/crt rolls resume` | Count items won from zero, or continue the raid before |
 | `/crt disband`, `/crt reinvite` | Save and remove the raid (asks once more), bring it back |
-| `/crt summon`, `/shelper` | Warlock summon queue: show, hide, clear, range 30/50/off, announcement toggles |
+| `/crt summon`, `/crt summon clear`, `/crt summon options` | Who asks for a summon, empty the list, its options. `/shelper` does the same |
 | `/crt sync` | Ask the group for cooldowns |
 | `/crt version` | Your version, and who in the group runs which one. Please add it to bug reports |
 | `/crt clear`, `/crt reset` | Clear tracked data, reset settings |
@@ -188,7 +188,8 @@ Trades between two other players are not visible to addons, so change those by h
 4. Press **Give** twice (once, if "Ask for a second click" is changed in Options -> Loot -> Handing out). Click the type first if it should be another one. If the item is not in the open loot window the button says
    **Record**: it only writes the new owner into the history, and you trade the item yourself.
 
-- **Quick loot (on by default).** Picks up everything that does not need to be handed out as fast as possible and skips showing the loot window when nothing is left to assign. Hold the game's auto-loot key to open the window anyway, or toggle it in Options -> Loot -> Window & history.
+- **Quick loot (on by default).** Picks up everything that does not need to be handed out as fast as possible and skips showing the loot window when nothing is left to assign. It works whether the game's own Auto Loot is on or off. Hold the game's auto-loot key (Shift) to open the window anyway, or switch it off in Options -> Loot -> Window & history.
+- **Look.** Options -> Loot -> Look sets size, font, background, rows and where the loot window opens, with a preview.
 - **Master loot by itself (off by default).** In Options -> Loot -> Handing out the raid leader can have it set when entering a raid instance,
   when targeting a raid boss, or both, for himself or a named player, with the lowest quality to hand out. On entering it happens once per
   raid, so changes by hand stay; targeting a boss turns it on every time it is off.

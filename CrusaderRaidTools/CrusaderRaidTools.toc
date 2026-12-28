@@ -13,6 +13,7 @@ Tracker.lua
 Mana.lua
 Panels.lua
 Hub.lua
+Icons.lua
 Readiness.lua
 Buffs.lua
 PallyPower.lua

@@ -93,7 +93,7 @@ end
 -- Copies the shared look to every window without a look of its own, so the windows only read their own settings.
 ns.LOOK = { "font", "texture", "fontSize", "outline", "classNames" }
 function ns.SyncLook()
-    for _, prefix in ipairs({ "", "mana", "buff" }) do
+    for _, prefix in ipairs({ "", "mana", "buff", "loot" }) do
         for _, name in ipairs(ns.LOOK) do
             local key = ns.OptionKey(prefix, name)
             if ns.DEFAULTS[key] ~= nil and not ns.set[ns.OptionKey(prefix, "ownLook")] then ns.set[key] = ns.set[ns.OptionKey("look", name)] end
