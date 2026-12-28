@@ -47,6 +47,10 @@ the log parser does not need it.
 - **Loot history:** epic items and tier tokens looted in raids, who got them and how, and who gains most from an item (see below).
 - **Disband and reinvite:** removes everyone and brings the same raid back, with groups, assistants and master loot.
   The buttons are on the Invites page.
+- **Warlock summon queue:** group members type `123` in party or raid chat and appear on your summon list (also `/crt summon` or a quick bar button, off by default).
+  Left-click a name to target them and start Ritual of Summoning; right-click removes them. Nearby players drop off the list automatically (30 or 50 yards, or off).
+  Optional whispers and raid chat when a ritual starts. Other warlocks with CRT show `SUMMONING` status. `/shelper` runs the same commands as `/crt summon`.
+  The queue is saved across `/reload`; Summon Helper settings are imported once.
 - **Group tools (off by default):** invite on a keyword, invite the guild by rank, automatic assist by guild rank
   and for a list of names. You choose where keywords count: whispers, guild, officer, say and yell, or any channel
   by name. Every list is separated by commas.
@@ -88,6 +92,7 @@ the log parser does not need it.
 | `/crt rolls` | Soft reserves and the items won this raid |
 | `/crt rolls reset`, `/crt rolls resume` | Count items won from zero, or continue the raid before |
 | `/crt disband`, `/crt reinvite` | Save and remove the raid (asks once more), bring it back |
+| `/crt summon`, `/shelper` | Warlock summon queue: show, hide, clear, range 30/50/off, announcement toggles |
 | `/crt sync` | Ask the group for cooldowns |
 | `/crt version` | Your version, and who in the group runs which one. Please add it to bug reports |
 | `/crt clear`, `/crt reset` | Clear tracked data, reset settings |

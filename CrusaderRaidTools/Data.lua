@@ -113,6 +113,7 @@ ns.DEFAULTS = {
     autoInvite = false, inviteWords = "inv, invite",
     inviteWhisper = true, inviteGuild = true, inviteOfficer = false, inviteSay = false, inviteChannels = "",
     inviteGuildOnly = true, inviteRank = 3, autoAssist = false, assistRank = 1, assistNames = "",
+    summonRange = 30, summonAnnounceWhisper = true, summonAnnounceYell = true, summonAnnounceSay = true, summonAnnounceRaid = true,
     auditContent = "AUTO", auditEveryone = false,
     pullAnnounce = "self", lootLog = true, lootTooltip = true, lootTrade = true,
     lootWindow = true, lootQuick = true, lootAnnounce = false, lootScale = 1, lootDE = "", lootBank = "", lootAutoML = false, lootBossML = false, lootML = "", lootThreshold = 0, lootConfirm = "all",

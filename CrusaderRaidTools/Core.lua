@@ -120,9 +120,10 @@ end
 local function initDB()
     if type(CrusaderRaidToolsDB) ~= "table" then CrusaderRaidToolsDB = {} end
     local db = CrusaderRaidToolsDB
-    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "pally", "manaWatch", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "night", "reserves", "gearSets", "regroup", "pages", "quick", "packs", "settings", "enabled", "order", "pos" }) do
+    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "pally", "manaWatch", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "night", "reserves", "gearSets", "regroup", "summon", "pages", "quick", "packs", "settings", "enabled", "order", "pos" }) do
         if type(db[field]) ~= "table" then db[field] = {} end
     end
+    if type(db.summon.queue) ~= "table" then db.summon.queue = {} end
     -- Up to 2.4 the invite keywords were separated by spaces.
     if not db.commaWords then
         local words = db.settings.inviteWords
@@ -887,7 +888,7 @@ for name, fn in pairs({
     end,
     help = function()
         ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list] | buffs | mana [post, edit] | cc | unknown | invite | import | words | log | history | sync | version | clear | reset")
-        ns.Say("Raid leading: /crt assign | bless [test, post] | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite")
+        ns.Say("Raid leading: /crt assign | bless [test, post] | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite | summon")
         ns.Say("Loot: /crt roll [item] | rolls [reset, resume]. As master looter, click an item in the loot window.")
         ns.Say("Window: /crt menu | bar [text, short, icon, lock] | bars [all]")
     end,

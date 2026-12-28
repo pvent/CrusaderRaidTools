@@ -429,6 +429,17 @@ local function groupPage(p)
     info:SetText("Inviting needs leader or assistant, giving assist needs leader. Assist is given once per raid, so you can take it away again.")
 end
 
+local function summonPage(p)
+    heading(p, 0, "Summon queue")
+    hint(p, -22, "Warlocks only. Group members type 123 in party or raid chat. /crt summon or a quick bar button opens the list. It is kept across /reload.")
+    toggle(p, 0, -56, "Whisper: summoning you", "summonAnnounceWhisper")
+    toggle(p, 225, -56, "Yell: click to appear", "summonAnnounceYell")
+    toggle(p, 0, -80, "Say: click to appear", "summonAnnounceSay")
+    toggle(p, 225, -80, "Raid: click to appear", "summonAnnounceRaid")
+    picker(p, 0, -118, "Auto-remove within", "summonRange", function() return { { 30, "30 yards" }, { 50, "50 yards" }, { 0, "Off" } } end)
+    hint(p, -164, "Left-click a name to target and cast the ritual; right-click removes them. You still need a soul shard and two helpers at the circle.")
+end
+
 local function raidPage(p)
     local TO = function() return { { "off", "Off" }, { "self", "Only to me" }, { "group", "To the group" } } end
     heading(p, 0, "Chat messages")
@@ -588,7 +599,7 @@ local TABS = {
         { key = "mana", label = "Mana", { "Players", manaPlayers }, { "Look", looksPage("mana") }, { "Behaviour", manaBehaviour } },
         { key = "buffs", label = "My buffs", { "Buffs shown", buffChoice }, { "Look", looksPage("buff") }, { "Behaviour", buffBehaviour } },
         { key = "look", label = "Shared look", { "Shared look", sharedLookPage } } },
-    { key = "group", label = "Group", width = 60, { { "Invites", groupPage }, { "Raid", raidPage } } },
+    { key = "group", label = "Group", width = 60, { { "Invites", groupPage }, { "Raid", raidPage }, { "Summon", summonPage } } },
     { key = "loot", label = "Loot", width = 60, { { "Handing out", handOutPage }, { "Rolls", rollPage }, { "Window & history", lootWindowPage } } },
     { key = "menu", label = "Menu & bars", width = 90, { { "Quick bar", quickPage }, { "Window menu", menuPage } } },
 }

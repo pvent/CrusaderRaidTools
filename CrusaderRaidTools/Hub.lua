@@ -24,6 +24,7 @@ ns.ACTIONS = {
     { key = "invite", on = true, label = "Invite", short = "I", tip = "Invite the guild", more = "Asks once more. The rank is set in Options, Group.", icon = "Interface\\Icons\\INV_Misc_Horn_01", fn = function() ns.InviteGuild() end },
     { key = "disband", on = true, label = "Disband", short = "D", tip = "Save the raid and remove everyone", more = "Asks once more.", icon = "Interface\\Icons\\Ability_Rogue_FeignDeath", fn = function() ns.Disband() end },
     { key = "reinvite", on = true, label = "Reinvite", short = "RE", tip = "Bring the saved raid back", icon = "Interface\\Icons\\Spell_Shadow_Twilight", fn = function() ns.Reinvite() end },
+    { key = "summon", label = "Summon", short = "SU", tip = "Warlock summon queue", more = "Group members type 123 in party or raid chat.", icon = "Interface\\Icons\\Spell_Shadow_DemonicCircleSummon", fn = function() ns.ToggleSummon() end },
     { key = "loot", on = true, label = "Loot", short = "L", tip = "Loot history", icon = "Interface\\Icons\\INV_Misc_Bag_08", fn = function() ns.ShowLoot() end },
     { key = "audit", on = true, label = "Audit", short = "A", tip = "Prep audit", icon = "Interface\\Icons\\INV_Chest_Plate06", fn = function() ns.ShowAudit() end },
     { key = "buffs", on = true, label = "My buffs", short = "B", tip = "Show or hide My buffs", icon = "Interface\\Icons\\Spell_Holy_WordFortitude", fn = function() ns.TogglePanel("buffs") end },
