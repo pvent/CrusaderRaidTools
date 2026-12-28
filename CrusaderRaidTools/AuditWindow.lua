@@ -233,6 +233,7 @@ local function draw()
     end
     win.to:SetText(A.TargetLabel())
     win.post.text:SetText(A.PostLabel(win.post))
+    win.postFull.text:SetText(A.PostLabel(win.postFull, "Post full"))
 
     local sum, seen, counts, own = 0, 0, {}, 0
     for _, r in ipairs(results) do
@@ -352,9 +353,11 @@ local function create()
     win.to = ns.Text(win, 12, "CENTER")
     win.to:SetPoint("BOTTOMLEFT", 454, 40)
     win.to:SetWidth(146)
-    win.post = ns.TextButton(win, "Post", 100, function(b) A.Post(b, "all", function() return A.GroupLines(results) end) end)
+    win.post = ns.TextButton(win, "Post", 90, function(b) A.Post(b, "all", function() return A.GroupLines(results) end) end)
     win.post:SetPoint("BOTTOMLEFT", 632, 36)
-    ns.TextButton(win, "Whisper to each", 110, function() A.WhisperAll(results) end):SetPoint("BOTTOMLEFT", 738, 36)
+    win.postFull = ns.TextButton(win, "Post full", 86, function(b) A.Post(b, "full", function() return A.GroupLines(results, true) end, "Post full", true) end)
+    win.postFull:SetPoint("LEFT", win.post, "RIGHT", 6, 0)
+    ns.TextButton(win, "Whisper to each", 110, function() A.WhisperAll(results) end):SetPoint("LEFT", win.postFull, "RIGHT", 6, 0)
     win:EnableMouseWheel(true)
     win:SetScript("OnMouseWheel", function(_, delta)
         offset = offset - delta * 3

@@ -118,8 +118,9 @@ the log parser does not need it.
 - The role comes from talents and gear. Click it to change it.
 - **?** is a slot the inspect gave no answer for. It is not counted, and tried again while the player is close. **none** is a slot that was
   empty three times in a row. Druids are only judged like that outside their forms.
-- **Post** and **Whisper to each** name every problem with its slot. Choose what to tell (missing, weak enchants, weak gems, weak gear) and
-  where: raid or party, raid warning, officer or guild chat, your own chat, or a channel you are in. In a channel the game wants one click per line.
+- **Post**, **Post full** and **Whisper to each** name every problem with its slot. Choose what **Post** tells (missing, weak enchants, weak gems, weak gear) and
+  where: raid or party, raid warning, officer or guild chat, your own chat, or a channel you are in. **Post full** always includes everything,
+  including weak gear and warnings (such as a tank who can be crit or resistance gear). In a channel the game wants one click per line.
   The verdict is never posted. The same settings are in Options -> Group -> Audit.
 
 It does not count set bonuses, hit caps or whether a meta gem is active. Trinket procs are averages and some are
