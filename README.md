@@ -12,7 +12,8 @@ the log parser does not need it.
   out of combat), used the spell, or runs this addon too.
 - **Raid check** for food, flask or elixirs, weapon oils, raid buffs and every blessing separately, with
   "has/possible" per player. It opens on a ready check. **Only my buffs** lists who needs a buff you can cast.
-  Other players' oils are known if they run this addon too or you were near when they applied them; otherwise it shows `?`. Players with this addon also share their buffs, food and flasks when out of range, instead of showing "Too far away".
+  Other players' oils are known if they run this addon too or you were near when they applied them; otherwise it shows `?`. Players out of your range are filled in by the group: those with this addon tell their own buffs, food and flasks, and for the others
+  anybody with the addon who is near them tells what he sees. "Too far away" is left only when nobody with the addon sees that player.
 - **Who it was used on:** Soulstone, Innervate, Divine Intervention, Blessing of Protection, Lay on Hands,
   Pain Suppression, Power Infusion, Fear Ward, Misdirection and Rebirth show `Caster > Target`.
 - **My buffs list:** a small list of players who miss a buff you can cast, or have under 3 minutes left.
