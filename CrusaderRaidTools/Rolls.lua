@@ -15,9 +15,16 @@ local RANK = { SR = 1, MS = 2, OS = 3 }
 local S
 local kept = {}     -- [item id] = finished session with copies left
 local pending       -- the award the game has not confirmed yet
+local failedAwards = {} -- [item id] = { who, win, why, t } to retry on the next loot open
 
 function ns.Session() return S end
 function ns.PendingAward() return pending end
+function ns.FailedAward(id)
+    local f = id and failedAwards[id]
+    if f and GetTime() - f.t > 1800 then failedAwards[id] = nil return end
+    return f
+end
+function ns.ClearFailedAward(id) if id then failedAwards[id] = nil end end
 
 local function me() return ns.ShortName(UnitName("player")) end
 local function grouped() return IsInGroup() or IsInRaid() end
@@ -139,10 +146,25 @@ function ns.RollResult() if S and S.state == "done" then return result() end ret
 
 ---------------------------------------------------------------- a session
 
--- Reserves of players who are here, or everybody's when you are alone.
+-- Reserves of players who are here (or everybody's when alone), minus copies they already won as SR this raid.
+local function srWonCount(name, id)
+    local n, w = 0, ns.RaidWins(name)
+    for _, e in ipairs(w and w.items or {}) do
+        if e.id == id and e.win == "SR" then n = n + 1 end
+    end
+    return n
+end
+
 local function reservers(id)
     local out = {}
-    for _, r in ipairs(ns.Reserves(id)) do if r.m or not grouped() then out[#out + 1] = r end end
+    for _, r in ipairs(ns.Reserves(id)) do
+        if r.m or not grouped() then
+            local left = r.count - srWonCount(r.name, id)
+            if left > 0 then
+                out[#out + 1] = { name = r.name, count = left, class = r.class, m = r.m }
+            end
+        end
+    end
     return out
 end
 ns.ReserversHere = reservers
@@ -305,7 +327,7 @@ function ns.StartRoll(mode, seconds)
         end
     end
     local rule = S.plusMS and " Fewer main wins go first." or ""
-    announce(mode == "SR" and string.format("Roll for %s%s: /roll %d, reserved by %s (%d sec)", copies, S.link, S.ms, table.concat(names, ", "), seconds)
+    announce(mode == "SR" and string.format("%s: /roll %d for %s%s (reserved, %d sec)", table.concat(names, ", "), S.ms, copies, S.link, seconds)
         or string.format("Roll for %s%s: /roll %d main%s (%d sec).%s", copies, S.link, S.ms, S.os > 0 and ", /roll " .. S.os .. " off" or "", seconds, rule), true)
     local list = table.concat(sent, ",")
     tell("S", S.left, seconds, mode, S.ms, S.os, (S.council and 1 or 0) + (S.plusMS and 2 or 0) + (S.plusOS and 4 or 0), #list < 110 and list or "?", itemString(S.link))
@@ -445,6 +467,7 @@ end
 
 local function given(a)
     if pending == a then pending = nil end
+    failedAwards[a.id] = nil
     a.sure = true
     local s = a.session
     s.left = s.left - 1
@@ -463,14 +486,17 @@ local function failed(why)
     pending = nil
     if not a then return end
     ns.ForgetAward(a)
-    ns.Say(string.format("%s was not given to %s: %s", a.link, a.who, why))
+    failedAwards[a.id] = { who = a.who, win = a.win, why = why, t = GetTime() }
+    ns.Say(string.format("%s was not given to %s: %s Re-open loot to retry.", a.link, a.who, why))
     ns.RefreshRolls()
 end
 
 -- win: a key of ns.WINS; without one what the player rolled.
 function ns.Award(name, win)
     if not S or S.left <= 0 or pending then return end
-    if S.state == "roll" then ns.Say("Finish the roll first.") return end
+    if S.state == "roll" then
+        if win == "DE" or win == "BANK" then ns.FinishRoll() else ns.Say("Finish the roll first.") return end
+    end
     if not ns.CanAward() then ns.Say("Only the master looter can do that.") return end
     local e = find(name)
     win = win or e and not e.bad and e.kind or "GIVE"

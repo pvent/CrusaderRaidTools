@@ -188,7 +188,9 @@ end
 -- Items the master looter hands out, not the ones that go straight to a bag.
 local function handedOut(slot)
     local _, _, _, quality = lootInfo(slot)
-    return GetLootSlotLink(slot) and ns.IsMasterLooter() and quality >= GetLootThreshold()
+    local link = GetLootSlotLink(slot)
+    local id = link and tonumber(link:match("item:(%d+)"))
+    return link and ns.IsMasterLooter() and (quality >= GetLootThreshold() or id and ns.IsReserved and ns.IsReserved(id))
 end
 
 local function copies(id)
@@ -298,7 +300,8 @@ local function drawLoot()
             row.name:SetTextColor(c.r, c.g, c.b)
             local hand = handedOut(slot)
             manual = manual or hand
-            row.note:SetText(id and reserveNote(id) or hand and "|cff808080click to distribute|r" or "")
+            local fail = id and ns.FailedAward and ns.FailedAward(id)
+            row.note:SetText(fail and ("|cfff26659Retry: give to " .. fail.who .. "|r") or id and reserveNote(id) or hand and "|cff808080click to distribute|r" or "")
             row.bar:SetVertexColor(c.r, c.g, c.b, 1)
             local right = 0
             for _, b in ipairs(row.quick) do
@@ -528,7 +531,7 @@ local function candidates(s)
     local reserved, rest = {}, {}
     for _, r in ipairs(ns.ReserversHere(s.id)) do reserved[r.name] = r.count end
     for _, m in ipairs(ns.roster) do
-        if not seen[m.name] and (everybody or s.state == "pick" or s.state == "roll" and s.mode == "SR" and reserved[m.name]) then
+        if not seen[m.name] and (everybody or s.state == "pick" or (s.state == "done" and #s.list == 0) or s.state == "roll" and s.mode == "SR" and reserved[m.name]) then
             local r = compared(s, m)
             rest[#rest + 1] = { name = m.name, class = m.class, m = m, reserved = reserved[m.name], gain = r and r.gain or -1 }
         end
@@ -620,18 +623,21 @@ local function drawDist()
     local names = {}
     for _, r in ipairs(ns.ReserversHere(s.id)) do names[#names + 1] = colourName(r.name, r.m and r.m.class or r.class) .. (r.count > 1 and " x" .. r.count or "") end
     dist.info:SetText(hard and "|cfff26659Hard reserved|r " .. hard or #names > 0 and "|cffffb34dReserved by|r " .. table.concat(names, ", ") or "|cff808080Nobody here reserved it|r")
-    dist.status:SetText(pending and "Giving it to " .. pending.who .. "..." or statusText(s))
+    local fail = ns.FailedAward and ns.FailedAward(s.id)
+    dist.status:SetText(pending and "Giving it to " .. pending.who .. "..." or fail and ("|cfff26659Failed -> " .. fail.who .. "|r") or statusText(s))
 
     local rolling = s.state == "roll"
     local _, tied = ns.RollResult()
     for _, b in ipairs(dist.before) do b:SetShown(host and not rolling and s.left > 0) end
     for _, b in ipairs(dist.during) do b:SetShown(host and rolling) end
     dist.tie:SetShown(host and s.mine and tied ~= nil and s.left > 0)
+    dist.retry:SetShown(hands and not rolling and not pending and s.left > 0 and fail ~= nil)
+    if fail then dist.retry.text:SetText("Retry " .. fail.who) end
     dist.reserved:SetShown(host and not rolling and s.left > 0 and #names > 0)
     dist.open.text:SetText(s.state == "done" and s.mode == "MS" and "Roll again" or #names > 0 and "Open roll" or "Roll")
     dist.seconds:SetText(ns.set.rollSeconds .. " s")
     for _, b in ipairs(dist.quick) do
-        b:SetShown(hands and not rolling and not pending and s.left > 0)
+        b:SetShown(hands and not pending and s.left > 0)
         quickLabel(b, b.kind, ns.WINS[b.kind])
     end
     dist.main:SetShown(rolling and s.ms > 0)
@@ -737,6 +743,11 @@ local function createDist()
         b:HookScript("OnLeave", function() GameTooltip:Hide() end)
     end
     dist.tie = button("Reroll tie", 70, 374, function() ns.RollTie() end)
+    dist.retry = button("Retry", 110, 448, function()
+        local s = ns.Session()
+        local f = s and ns.FailedAward and ns.FailedAward(s.id)
+        if f then ns.Award(f.who, f.win) end
+    end)
     local less = button("-", 18, DW - 92, function() changeSeconds(-5) end)
     local more = button("+", 18, DW - 24, function() changeSeconds(5) end)
     dist.seconds = ns.Text(dist, 11, "CENTER")

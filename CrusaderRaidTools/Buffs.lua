@@ -79,12 +79,12 @@ end
 -- { m, single, group, icon, left, near } for every buff of ours that is missing or about to run out.
 function ns.MyMissingBuffs()
     local out, soon = {}, ns.set.buffSoon * 60
-    local function add(r, ids, left)
+    local function add(r, ids, left, key)
         local single, group = mine(ids[1]), ids[2] and mine(ids[2])
         if not single then return end
         local near = IsSpellInRange(single, r.m.unit) == 1
         if ns.set.buffHideFar and not near then return end
-        out[#out + 1] = { m = r.m, single = single, group = group or single, left = left,
+        out[#out + 1] = { m = r.m, single = single, group = group or single, left = left, key = key,
             icon = select(3, GetSpellInfo(ids[1])), near = near }
     end
     local buffs = {}
@@ -97,7 +97,7 @@ function ns.MyMissingBuffs()
                 if state and (not buff.tanks or ns.IsTank(r.m)) then
                     if buff.key ~= "bless" then
                         local left = r.left[buff.key]
-                        if state == "missing" or left and left < soon then add(r, buff.ids, state ~= "missing" and left or nil) end
+                        if state == "missing" or left and left < soon then add(r, buff.ids, state ~= "missing" and left or nil, buff.key) end
                     elseif ns.pally.For(r.m) ~= nil then -- assigned here or in PallyPower
                         local slot, only = ns.pally.For(r.m)
                         local ids = slot and ns.BLESSINGS[slot]
@@ -131,6 +131,28 @@ local function setCast(b, e)
     b:SetAttribute("spell2", e and e.group or nil)
 end
 
+-- Suggests who in the group has the best talent-improved version of a buff (from inspected/shared talents).
+local BUFF_TREE = {
+    fort = { class = "PRIEST", tree = 1, name = "Discipline" },
+    spirit = { class = "PRIEST", tree = 1, name = "Discipline" },
+    motw = { class = "DRUID", tree = 3, name = "Restoration" },
+}
+local function bestBuffer(buffKey)
+    local spec = BUFF_TREE[buffKey]
+    if not spec then return end
+    local best, bestPts = nil, -1
+    for _, m in ipairs(ns.roster) do
+        if m.class == spec.class then
+            local g = ns.db.gear[m.guid]
+            local pts = g and g.points and g.points[spec.tree] or 0
+            if pts > bestPts then best, bestPts = m.name, pts end
+        end
+    end
+    if best then
+        return best .. (bestPts > 0 and (" (" .. bestPts .. " " .. spec.name .. ")") or "")
+    end
+end
+
 local function tooltip(b)
     local e = b.entry
     if not e then return end
@@ -140,6 +162,8 @@ local function tooltip(b)
     if e.group ~= e.single then GameTooltip:AddLine("Right-click: " .. e.group, 1, 1, 1) end
     local _, class = UnitClass("player")
     if class == "PALADIN" then GameTooltip:AddLine("Mouse wheel: other blessing for this class", 0.4, 0.75, 0.95) end
+    local suggested = e.key and bestBuffer(e.key)
+    if suggested then GameTooltip:AddLine("Suggested buffer: " .. suggested, 0.4, 0.85, 0.45) end
     if not e.near then GameTooltip:AddLine("Out of range", 1, 0.4, 0.4) end
     GameTooltip:Show()
 end

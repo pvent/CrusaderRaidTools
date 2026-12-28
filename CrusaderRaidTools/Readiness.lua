@@ -323,6 +323,9 @@ local function createWindow()
         fs:SetTextColor(0.6, 0.7, 0.8)
         fs:SetText(({ food = "Food", flask = "Flask", oil = "Oil", fort = "Fort", motw = "MotW", int = "Int", spirit = "Spirit", bless = "Blessings" })[col.key])
     end
+    win.extras = ns.Text(win, 10)
+    win.extras:SetPoint("BOTTOMLEFT", 10, 32)
+    win.extras:SetWidth(TOTAL_W)
     win.post = ns.TextButton(win, "Post to group", 100, ns.PostReadiness)
     win.post:SetPoint("BOTTOMLEFT", 10, 8)
     win.whisper = ns.TextButton(win, "Whisper missing", 110, whisperMissing)
@@ -365,7 +368,27 @@ function ns.RefreshReadiness()
         row:Show()
     end
     for i = #results + 1, #rows do rows[i]:Hide() end
-    win:SetHeight(52 + #results * ROW + 38)
+    local providers = {}
+    for _, m in ipairs(ns.roster) do providers[m.class] = true end
+    local extraParts = {}
+    for _, buff in ipairs(ns.EXTRA_BUFFS) do
+        local has, total = 0, 0
+        for _, r in ipairs(all) do
+            if not r.skip then
+                total = total + 1
+                if r[buff.key] == "ok" then has = has + 1 end
+            end
+        end
+        local avail = providers[buff.provider]
+        local short = ({ shadow = "Shadow Res", thorns = "Thorns", amplify = "Amp", dampen = "Dampen", breath = "Breath", wbreath = "W.Breath", wwalk = "W.Walk" })[buff.key] or buff.label
+        if avail then
+            extraParts[#extraParts + 1] = string.format("|cff%s%s %d/%d|r", has > 0 and "66d973" or "4fc3f7", short, has, total)
+        else
+            extraParts[#extraParts + 1] = "|cff666666" .. short .. "|r"
+        end
+    end
+    win.extras:SetText("Extra: " .. table.concat(extraParts, "  "))
+    win:SetHeight(52 + #results * ROW + 56)
     win.summary:SetText(ns.set.onlyMine and (#results .. " need your buff") or string.format("%d of %d ready", ready, checked))
 end
 

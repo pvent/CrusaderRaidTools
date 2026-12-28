@@ -23,7 +23,7 @@ ns.ACTIONS = {
     { key = "reserves", on = true, label = "Soft res", short = "SR", tip = "Import soft reserves", icon = "Interface\\Icons\\INV_Scroll_03", fn = function() ns.ShowReserves() end },
     { key = "import", on = true, label = "Roster", short = "RI", tip = "Import a roster and invite it", icon = "Interface\\Icons\\INV_Letter_15", fn = function() ns.ShowImport() end },
     { key = "invite", on = true, label = "Invite", short = "I", tip = "Invite the guild", more = "Asks once more. The rank is set in Options, Group.", icon = "Interface\\Icons\\INV_Misc_Horn_01", fn = function() ns.InviteGuild() end },
-    { key = "disband", on = true, label = "Disband", short = "D", tip = "Save the group and remove everyone", more = "Works in a party or raid. Asks once more.", icon = "Interface\\Icons\\Ability_Rogue_FeignDeath", fn = function() ns.Disband() end },
+    { key = "disband", on = true, label = "Disband", short = "D", tip = "Disband group (kick everyone)", more = "Saves the party or raid for Reinvite. Click twice to confirm.", icon = "Interface\\Icons\\Ability_Rogue_FeignDeath", fn = function() ns.Disband() end },
     { key = "reinvite", on = true, label = "Reinvite", short = "RE", tip = "Bring the saved group back", icon = "Interface\\Icons\\Spell_Holy_Resurrection", fn = function() ns.Reinvite() end },
     { key = "summon", label = "Summon", short = "SU", tip = "Warlock summon queue", more = "Group members type 123 in party or raid chat.", icon = "Interface\\Icons\\Spell_Shadow_Twilight", fn = function() ns.ShowSummon() end },
     { key = "loot", on = true, label = "Loot", short = "L", tip = "Loot history", icon = "Interface\\Icons\\INV_Misc_Bag_08", fn = function() ns.ShowLoot() end },

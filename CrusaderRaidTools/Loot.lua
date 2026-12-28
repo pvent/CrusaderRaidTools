@@ -526,7 +526,8 @@ ns.On("CHAT_MSG_LOOT", function(msg)
         if award.onLooted then award.onLooted() end
     else
         local inside, kind = IsInInstance()
-        if not inside or kind ~= "raid" or not QUALITY[link:match("|c%x%x(%x+)"):lower()] or not isGear(id) then return end
+        local reserved = ns.IsReserved and ns.IsReserved(id)
+        if not inside or kind ~= "raid" or (not reserved and (not QUALITY[link:match("|c%x%x(%x+)"):lower()] or not isGear(id))) then return end
         local e = newest(id, who, 60)
         if e and e.unseen then e.unseen = nil return end -- already saved from the award
     end

@@ -110,12 +110,13 @@ function ns.RefreshBars()
         local on = ns.PanelOn(p.key)
         row.where:SetTextColor(on and 0.4 or 0.65, on and 0.85 or 0.65, on and 0.45 or 0.65)
     end
+    if win.minimap then win.minimap.tick:SetShown(ns.set.minimap and true or false) end
 end
 
 local function create()
     win = CreateFrame("Frame", "CrusaderRaidToolsBars", UIParent)
     win:SetFrameStrata("DIALOG")
-    win:SetSize(WIDTH, 62 + #ns.PANELS * ROW)
+    win:SetSize(WIDTH, 86 + #ns.PANELS * ROW)
     win:SetClampedToScreen(true)
     win:EnableMouse(true)
     ns.Fill(win, "BACKGROUND", 0.06, 0.07, 0.09, 1):SetAllPoints()
@@ -157,6 +158,25 @@ local function create()
         b.where:SetWidth(124)
         rows[i] = b
     end
+    local mmY = -30 - #ns.PANELS * ROW
+    local mm = CreateFrame("Button", nil, win)
+    mm:SetSize(160, 20)
+    mm:SetPoint("TOPLEFT", 8, mmY)
+    local mmBox = ns.Fill(mm, "ARTWORK", 0.16, 0.18, 0.22, 1)
+    mmBox:SetSize(14, 14)
+    mmBox:SetPoint("LEFT")
+    mm.tick = ns.Fill(mm, "OVERLAY", 0.31, 0.76, 0.97, 1)
+    mm.tick:SetSize(8, 8)
+    mm.tick:SetPoint("CENTER", mmBox)
+    local mmName = ns.Text(mm, 12)
+    mmName:SetPoint("LEFT", mmBox, "RIGHT", 7, 0)
+    mmName:SetText("Minimap button")
+    mm:SetScript("OnClick", function()
+        ns.set.minimap = not ns.set.minimap
+        if ns.minimapButton then ns.minimapButton:SetShown(ns.set.minimap) end
+        changed()
+    end)
+    win.minimap = mm
     ns.TextButton(win, "All on or off", 100, ns.ToggleAllPanels):SetPoint("BOTTOMLEFT", 8, 7)
     local hint = ns.Text(win, 10)
     hint:SetPoint("BOTTOMLEFT", 116, 11)

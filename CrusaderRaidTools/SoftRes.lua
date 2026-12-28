@@ -262,6 +262,7 @@ function ns.Reserves(id)
 end
 -- The note of a hard reserve ("" without one), nil if it is none.
 function ns.HardReserve(id) return ns.db.reserves.hard and ns.db.reserves.hard[id] end
+function ns.IsReserved(id) return id ~= nil and (#ns.Reserves(id) > 0 or ns.HardReserve(id) ~= nil) end
 function ns.ReservesChanged() index = nil end
 ns.On("GROUP_ROSTER_UPDATE", ns.ReservesChanged) -- the spelling of a name can become known
 

@@ -73,7 +73,7 @@ local function readBags()
             local link = linkAt(bag, slot)
             local id = link and tonumber(link:match("item:(%d+)"))
             local quality = id and select(3, GetItemInfo(link)) or 0
-            if quality >= MIN_QUALITY then
+            if id and (quality >= MIN_QUALITY or ns.IsReserved and ns.IsReserved(id)) then
                 local can, left = tradeable(bag, slot)
                 local it = byId[id]
                 if can and it then

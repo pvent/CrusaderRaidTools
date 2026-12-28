@@ -655,48 +655,103 @@ end)
 
 ---------------------------------------------------------------- marks bar
 
-local bar
+local bar, popup
+local ICON_ORDER = { 8, 7, 6, 5, 4, 3, 2, 1 }
+
 function M.RefreshBar()
     if not bar then return end
-    bar:SetShown(ns.PanelOn("marks"))
-    if not bar:IsShown() then return end
-    local text, active = M.Status()
-    local open = ns.set.markBarOpen
-    bar.head.text:SetText(open and "Marks  -" or "Marks  +")
-    bar.status:SetText(text)
-    bar.status:SetTextColor(active and 0.4 or 0.75, active and 0.85 or 0.75, active and 0.45 or 0.75)
-    bar.auto.text:SetText(ns.set.markPacks and "Auto: on" or "Auto: off")
-    bar.role.text:SetText(active and "Slave mode" or "Take over")
-    for _, b in ipairs(bar.more) do b:SetShown(open) end
-    bar:SetHeight(open and 74 or 28)
+    local on = ns.PanelOn("marks")
+    bar:SetShown(on)
+    if not on then
+        if popup then popup:Hide() end
+        return
+    end
+    if popup and popup:IsShown() then
+        local text, active = M.Status()
+        popup.status:SetText(text)
+        popup.status:SetTextColor(active and 0.4 or 0.75, active and 0.85 or 0.75, active and 0.45 or 0.75)
+        popup.auto.text:SetText(ns.set.markPacks and "Auto: on" or "Auto: off")
+        popup.role.text:SetText(active and "Slave mode" or "Take over")
+    end
+end
+
+local function togglePopup()
+    if not popup then
+        popup = CreateFrame("Frame", "CrusaderRaidToolsMarkPopup", UIParent)
+        popup:SetFrameStrata("DIALOG")
+        popup:SetSize(196, 80)
+        popup:SetClampedToScreen(true)
+        popup:EnableMouse(true)
+        ns.Fill(popup, "BACKGROUND", 0.06, 0.07, 0.09, 0.95):SetAllPoints()
+        popup.status = ns.Text(popup, 11)
+        popup.status:SetPoint("TOPLEFT", 6, -6)
+        popup.status:SetWidth(164)
+        ns.TextButton(popup, "X", 18, function() popup:Hide() end):SetPoint("TOPRIGHT", -3, -3)
+        local function pbtn(x, y, w, label, fn)
+            local b = ns.TextButton(popup, label, w, function() fn() M.RefreshBar() end)
+            b:SetPoint("TOPLEFT", x, y)
+            return b
+        end
+        pbtn(4, -26, 92, "Re-mark pack", M.Remark)
+        pbtn(100, -26, 92, "Clear all", function() M.ClearAll() end)
+        popup.auto = pbtn(4, -52, 92, "", function()
+            ns.set.markPacks = not ns.set.markPacks
+            M.Changed()
+        end)
+        popup.role = pbtn(100, -52, 92, "", function()
+            if select(2, M.Status()) then M.StepDown() else M.TakeOver() end
+        end)
+        popup:Hide()
+        if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = "CrusaderRaidToolsMarkPopup" end
+    end
+    if popup:IsShown() then popup:Hide() return end
+    popup:ClearAllPoints()
+    local bottom = bar:GetBottom()
+    if bottom and bottom < 90 then
+        popup:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 0, 4)
+    else
+        popup:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -4)
+    end
+    popup:Show()
+    M.RefreshBar()
 end
 
 function ns.CreateMarkBar()
     bar = CreateFrame("Frame", "CrusaderRaidToolsMarkBar", UIParent)
     bar:SetFrameStrata("MEDIUM")
-    bar:SetSize(196, 28)
+    bar:SetSize(8 * 22 + 52 + 8, 28)
     ns.Fill(bar, "BACKGROUND", 0.06, 0.07, 0.09, 0.85):SetAllPoints()
     ns.MakeMovable(bar, bar, "CrusaderRaidToolsMarkBar", function() return ns.set.barLocked end)
     ns.RestorePosition(bar, "CrusaderRaidToolsMarkBar", "TOP", 0, -60)
-    local function button(x, y, width, label, fn)
-        local b = ns.TextButton(bar, label, width, function() fn() M.RefreshBar() end)
-        b:SetPoint("TOPLEFT", x, y)
+    local function drag(b)
         b:RegisterForDrag("LeftButton")
         b:SetScript("OnDragStart", bar:GetScript("OnDragStart"))
         b:SetScript("OnDragStop", bar:GetScript("OnDragStop"))
-        return b
     end
-    bar.head = button(4, -4, 64, "Marks", function() ns.set.markBarOpen = not ns.set.markBarOpen end)
-    bar.status = ns.Text(bar, 11)
-    bar.status:SetPoint("TOPLEFT", 74, -8)
-    bar.status:SetWidth(118)
-    bar.auto = button(4, -50, 92, "", function()
-        ns.set.markPacks = not ns.set.markPacks
-        M.Changed()
-    end)
-    bar.role = button(100, -50, 92, "", function()
-        if select(2, M.Status()) then M.StepDown() else M.TakeOver() end
-    end)
-    bar.more = { button(4, -27, 92, "Re-mark pack", M.Remark), button(100, -27, 92, "Clear all", function() M.ClearAll() end), bar.auto, bar.role }
+    for i, id in ipairs(ICON_ORDER) do
+        local b = CreateFrame("Button", nil, bar)
+        b:SetSize(20, 20)
+        b:SetPoint("TOPLEFT", 4 + (i - 1) * 22, -4)
+        b.bg = ns.Fill(b, "BACKGROUND", 0.14, 0.16, 0.2, 1)
+        b.bg:SetAllPoints()
+        local tex = b:CreateTexture(nil, "ARTWORK")
+        tex:SetPoint("CENTER")
+        tex:SetSize(16, 16)
+        tex:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. id)
+        b:SetScript("OnClick", function()
+            if not UnitExists("target") then return end
+            SetRaidTarget("target", GetRaidTargetIndex("target") == id and 0 or id)
+        end)
+        b:SetScript("OnEnter", function() b.bg:SetVertexColor(0.24, 0.42, 0.55, 1) end)
+        b:SetScript("OnLeave", function() b.bg:SetVertexColor(0.14, 0.16, 0.2, 1) end)
+        drag(b)
+    end
+    local x = 4 + 8 * 22
+    local clear = ns.TextButton(bar, "Clr", 26, function() M.ClearAll() end)
+    clear:SetPoint("TOPLEFT", x, -4)
+    drag(clear)
+    local more = ns.TextButton(bar, "...", 22, togglePopup)
+    more:SetPoint("TOPLEFT", x + 28, -4)
+    drag(more)
     M.RefreshBar()
 end
