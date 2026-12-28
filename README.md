@@ -80,7 +80,7 @@ the log parser does not need it.
 | `/crt invite` | Invite online guild members of the chosen rank (asks once more) |
 | `/crt import` | Invite from Raid-Helper or a list of names |
 | `/crt words inv, invite me` | Change the invite keywords |
-| `/crt audit`, `/crt audit target`, `/crt audit list` | Prep audit window, inspect your target, list the result in your own chat |
+| `/crt audit`, `/crt audit target`, `/crt audit <name>`, `/crt audit list` | Prep audit window, details of your target or of a player, list the result in your own chat |
 | `/crt assign`, `/crt assign post` | Boss assignments, or post the current boss |
 | `/crt marks`, `/crt marks packs`, `/crt marks post` | Raid marks, the packs of this raid, or post the kill order |
 | `/crt marks remark`, `clear`, `take`, `slave`, `bar` | Mark the pack again, clear all marks, become the primary marker, slave mode, marks bar on or off |
@@ -109,9 +109,13 @@ that happens by itself, one player every two seconds. Gear is kept for two weeks
 - **Gear** compares the stats of each item, weighted for the role, with the best item available before that content.
   Item level is not used, so a crafted piece that is still the best counts as the best. Hover a cell to see
   the comparison and how long the item stays good.
-- **Enchants** and **Gems** have their own tabs: missing, cheap or good.
+- **Enchants** and **Gems** have their own tabs: missing, cheap or good. The gems show as icons, with the empty sockets.
+- **Where is it?** Hover a score for all items behind it, or *What to fix* for every problem with its slot. Click a player for the
+  **details window**: each item with its gear score, enchant and gems. **Only what to fix** hides the rest, the arrows go to the next player.
 - The role comes from talents and gear. Click it to change it.
-- **Post missing to group** and **Whisper missing** only mention missing enchants and empty sockets, never the verdict.
+- **Post** and **Whisper to each** name every problem with its slot. Choose what to tell (missing, cheap enchants, weak gems, weak gear) and
+  where: raid or party, raid warning, officer or guild chat, your own chat, or a channel you are in. In a channel the game wants one click per line.
+  The verdict is never posted. The same settings are in Options -> Group -> Audit.
 
 It does not count set bonuses, hit caps or whether a meta gem is active. Trinket procs are averages and some are
 estimates. It measures preparation, not how well somebody plays.

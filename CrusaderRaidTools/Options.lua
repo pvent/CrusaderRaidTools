@@ -17,6 +17,7 @@ local function changed()
     ns.ApplyLootWindow()
     ns.LootChanged()
     ns.RefreshSummon()
+    ns.RefreshAuditDetails()
     if ns.minimapButton then ns.minimapButton:SetShown(ns.set.minimap) end
 end
 
@@ -483,6 +484,17 @@ local function raidPage(p)
     more:SetWidth(205)
 end
 
+local function auditPage(p)
+    heading(p, 0, "What to post and whisper")
+    for i, k in ipairs(ns.audit.KINDS) do toggle(p, (i - 1) % 2 * 225, -20 - math.floor((i - 1) / 2) * 24, k.long, k.key) end
+    hint(p, -72, "Every problem is named with its slot, for example: chest: Bold Living Ruby (wrong stats). The verdict on a player is never posted.")
+    heading(p, -116, "Where")
+    picker(p, 0, -136, "Post to", "auditPostTo", ns.audit.Targets)
+    hint(p, -182, "Your own channels are in the list while you are in them. For those the game wants a click per line, so the button then counts the lines that are left.")
+    ns.TextButton(p, "Open the audit", 200, function() ns.ShowAudit() end):SetPoint("TOPLEFT", 0, -232)
+    hint(p, -264, "The same choices are at the bottom of the Audit page.")
+end
+
 local function choices(...)
     local out = {}
     for i, v in ipairs({ ... }) do out[i] = { v, tostring(v) } end
@@ -645,7 +657,7 @@ local TABS = {
         { key = "mana", label = "Mana", { "Players", manaPlayers }, { "Look", looksPage("mana") }, { "Behaviour", manaBehaviour } },
         { key = "buffs", label = "My buffs", { "Buffs shown", buffChoice }, { "Look", looksPage("buff") }, { "Behaviour", buffBehaviour } },
         { key = "look", label = "Shared look", { "Shared look", sharedLookPage } } },
-    { key = "group", label = "Group", width = 60, { { "Invites", groupPage }, { "Raid", raidPage } } },
+    { key = "group", label = "Group", width = 60, { { "Invites", groupPage }, { "Raid", raidPage }, { "Audit", auditPage } } },
     { key = "loot", label = "Loot", width = 60, { { "Handing out", handOutPage }, { "Rolls", rollPage }, { "Window & history", lootWindowPage }, { "Look", lootLookPage } } },
     { key = "summon", label = "Summon", width = 70, { { "Requests", summonRequests }, { "Announcements", summonMessages } } },
     { key = "menu", label = "Menu & bars", width = 90, { { "Quick bar", quickPage }, { "Window menu", menuPage } } },

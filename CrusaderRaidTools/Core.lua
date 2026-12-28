@@ -40,12 +40,12 @@ function ns.Say(text)
     DEFAULT_CHAT_FRAME:AddMessage("|cff4fc3f7CrusaderRaidTools|r " .. text)
 end
 
--- Several chat lines, a little apart so the server does not mute us. where: "GROUP", "RAID_WARNING", "WHISPER" with a name.
--- Without a group they only show in your own chat.
+-- Several chat lines, a little apart so the server does not mute us. where: "GROUP", "RAID_WARNING", "GUILD", "OFFICER", "WHISPER" with a name.
+-- Group messages without a group only show in your own chat.
 local nextLine = 0
 function ns.Chat(lines, where, to)
     where = where or "GROUP"
-    if where ~= "WHISPER" and not IsInGroup() and not IsInRaid() then
+    if (where == "GROUP" or where == "RAID_WARNING") and not IsInGroup() and not IsInRaid() then
         for _, text in ipairs(lines) do ns.Say(text) end
         return
     end
@@ -849,7 +849,7 @@ for name, fn in pairs({
         if n == 0 then ns.Say("No unrecognised food, flask or elixir buffs so far.") end
     end,
     audit = function(arg)
-        if arg == "target" then ns.InspectTarget() elseif arg == "list" then ns.AuditSummary() else ns.ShowAudit() end
+        if arg == "target" then ns.AuditTarget() elseif arg == "list" then ns.AuditSummary() elseif arg and arg ~= "" then ns.AuditByName(arg) else ns.ShowAudit() end
     end,
     invite = function() ns.InviteGuild() end,
     import = function() ns.ShowImport() end,
@@ -887,7 +887,7 @@ for name, fn in pairs({
         ReloadUI()
     end,
     help = function()
-        ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list] | buffs | mana [post, edit] | cc | unknown | invite | import | words | log | history | sync | version | clear | reset")
+        ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list, name] | buffs | mana [post, edit] | cc | unknown | invite | import | words | log | history | sync | version | clear | reset")
         ns.Say("Raid leading: /crt assign | bless [test, post] | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite | summon")
         ns.Say("Loot: /crt roll [item] | rolls [reset, resume]. As master looter, click an item in the loot window.")
         ns.Say("Window: /crt menu | bar [text, short, icon, lock] | bars [all]")

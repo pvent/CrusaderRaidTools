@@ -286,20 +286,23 @@ local SHIELD_ENCHANTS = { 2654, 1071, 2655, 2653 }
 local PROCS = { [2673] = "A45E12", [3225] = "N330", [1900] = "T30", [963] = "W15", [2674] = "m9H20", [2613] = "M15", [2723] = "Q4", [2724] = "C28" }
 local USEFUL = { [2939] = true, [2940] = true, [2621] = true } -- run speed, less threat
 
--- Is the enchant fine for this content? Returns its share of the best one, 1 when there is nothing to compare.
+-- Is the enchant fine for this content? Returns its share of the best one, 1 when there is nothing to compare, and the best one.
 local function enchantShare(id, options, role)
     if USEFUL[id] and not (id == 2621 and role.kind == "tank") then return 1 end
     local function value(e)
         local text = PROCS[e] or ns.ENCHANTS[e] and ns.ENCHANTS[e]:match("^([^;]*)")
         return text and worth(text, role)
     end
-    local high = 0
-    for _, e in ipairs(options) do high = math.max(high, value(e) or 0) end
+    local high, top = 0, nil
+    for _, e in ipairs(options) do
+        local v = value(e) or 0
+        if v > high then high, top = v, e end
+    end
     local mine = value(id)
-    if not mine then return nil end -- not in the list, so not judged
+    if not mine then return nil, top end -- not in the list, so not judged
     -- Casters gain nothing from a cloak enchant beyond a little stamina; do not call that weak.
     if high < gemUnit(role) / 4 then return 1 end
-    return math.min(1, mine / high)
+    return math.min(1, mine / high), top
 end
 
 local METAS = { -- useful for: c caster, h healer, m melee and ranged, t tank
@@ -426,11 +429,11 @@ local function enchantCheck(g, role, content)
         end
         if options and record then
             local _, id = fields(record)
-            local c = { id = id }
+            local share, top = enchantShare(id, options, role)
+            local c = { id = id, best = top }
             if id == 0 then
                 c.state, c.score = "missing", 0
             else
-                local share = enchantShare(id, options, role)
                 if share == nil then c.state, c.score = "unknown", 0.7
                 elseif share >= content.good then c.state, c.score = "good", 1
                 else c.state, c.score = "weak", math.max(0.3, share) end
@@ -448,13 +451,16 @@ local function gemCheck(g, role, content)
         local it = record and item(record)
         if it then
             local _, _, gems = fields(record)
-            local c = { filled = 0, total = #it.sockets, gems = {}, score = 0 }
-            for _, id in ipairs(gems) do
+            local c = { filled = 0, total = #it.sockets, gems = {}, list = {}, score = 0 } -- list: every socket in order, also empty ones
+            for n, id in ipairs(gems) do
                 if id > 0 then
                     local score, problem = gemScore(id, role, content)
                     c.filled, c.score = c.filled + 1, c.score + score
                     c.gems[#c.gems + 1] = { id = id, problem = problem }
+                    c.list[#c.list + 1] = c.gems[#c.gems]
                     c.weak = c.weak or problem ~= nil
+                elseif n <= #it.sockets then
+                    c.list[#c.list + 1] = { socket = it.sockets:sub(n, n) }
                 end
             end
             c.total = math.max(c.total, c.filled)
@@ -525,31 +531,40 @@ function ns.AuditGear(g, role, content)
         if it and (tonumber(it.stats:match("x([%d%.]+)")) or 0) >= 20 then r.resist = r.resist + 1 end
     end
 
-    local missing, weak, empty, poor, low = {}, {}, 0, 0, {}
+    -- findings: every problem with its place, { kind, i = index in ns.AUDIT_SLOTS, id, n, problem, share }.
+    -- extra: what is not about one item. issues: all of it as short texts.
+    r.findings, r.extra = {}, {}
+    local places = {}
+    local function found(kind, i, f)
+        f.kind, f.i = kind, i
+        r.findings[#r.findings + 1] = f
+        places[kind] = places[kind] or {}
+        local list, label = places[kind], ns.AUDIT_SLOTS[i].label:lower()
+        if list[#list] ~= label then list[#list + 1] = label end
+    end
     for i, s in ipairs(ns.AUDIT_SLOTS) do
         local e, c, slot = r.enchantCells[i], r.gemCells[i], r.slots[i]
-        if e and e.state == "missing" then missing[#missing + 1] = s.label:lower() end
-        if e and e.state == "weak" then weak[#weak + 1] = s.label:lower() end
-        if c then
-            empty = empty + c.total - c.filled
-            for _, gem in ipairs(c.gems) do if gem.problem then poor = poor + 1 end end
+        if slot and slot.share and slot.share < 0.7 then found("gear", i, { id = slot.it and slot.it.id, share = slot.share }) end
+        if e and e.state == "missing" then found("missing", i, { best = e.best }) end
+        if e and e.state == "weak" then found("enchant", i, { id = e.id, best = e.best }) end
+        if c and c.filled < c.total then found("socket", i, { n = c.total - c.filled }) end
+        local same = {}
+        for _, gem in ipairs(c and c.gems or EMPTY) do
+            if gem.problem then
+                if same[gem.id] then same[gem.id].n = same[gem.id].n + 1
+                else
+                    same[gem.id] = { id = gem.id, n = 1, problem = gem.problem }
+                    found("gem", i, same[gem.id])
+                end
+            end
         end
-        if slot and slot.share and slot.share < 0.7 then low[#low + 1] = { s.label:lower(), slot.share } end
     end
-    table.sort(low, function(a, b) return a[2] < b[2] end)
-    r.missing, r.weak, r.empty, r.poor, r.low = missing, weak, empty, poor, low
-    local function note(text) r.issues[#r.issues + 1] = text end
-    if r.critGap then note("can be crit, " .. r.critGap .. " defense short") end
-    if #missing > 0 then note("no enchant: " .. table.concat(missing, ", ")) end
-    if empty > 0 then note(empty .. (empty == 1 and " empty socket" or " empty sockets")) end
-    if r.resist >= 2 then note(r.resist .. " pieces of resistance gear on") end
-    if #low > 0 then
-        local names = {}
-        for i = 1, math.min(3, #low) do names[i] = low[i][1] end
-        note("weak gear: " .. table.concat(names, ", "))
+    if r.critGap then r.extra[#r.extra + 1] = "can be crit, " .. r.critGap .. " defense short" end
+    if r.resist >= 2 then r.extra[#r.extra + 1] = r.resist .. " pieces of resistance gear on" end
+    for _, text in ipairs(r.extra) do r.issues[#r.issues + 1] = text end
+    for _, k in ipairs({ { "missing", "no enchant" }, { "socket", "empty socket" }, { "gear", "weak gear" }, { "enchant", "cheap enchant" }, { "gem", "weak gem" } }) do
+        if places[k[1]] then r.issues[#r.issues + 1] = k[2] .. ": " .. table.concat(places[k[1]], ", ") end
     end
-    if #weak > 0 then note("cheap enchant: " .. table.concat(weak, ", ")) end
-    if poor > 0 then note(poor .. (poor == 1 and " poor gem" or " poor gems")) end
     return r
 end
 
@@ -628,21 +643,25 @@ end
 
 ---------------------------------------------------------------- the whole group
 
+-- One player, or nil if never inspected.
+function ns.AuditOne(guid)
+    local g, content = ns.db.gear[guid], ns.AuditContent()
+    if not g then return end
+    local role, why = ns.AuditRole(g, content)
+    local r = ns.AuditGear(g, role, content)
+    r.guid, r.m, r.why = guid, ns.byGuid[guid], why
+    return r
+end
+
 -- Results, best first, then players without gear data. everyone: also players inspected earlier.
 function ns.Audit(everyone)
     local content, out, seen = ns.AuditContent(), {}, {}
-    local function add(g, m)
-        local role, why = ns.AuditRole(g, content)
-        local r = ns.AuditGear(g, role, content)
-        r.m, r.why = m, why
-        out[#out + 1] = r
-    end
     for _, m in ipairs(ns.roster) do
         seen[m.guid] = true
-        if ns.db.gear[m.guid] then add(ns.db.gear[m.guid], m) else out[#out + 1] = { m = m, none = true, total = -1 } end
+        out[#out + 1] = ns.AuditOne(m.guid) or { m = m, guid = m.guid, none = true, total = -1 }
     end
     if everyone then
-        for guid, g in pairs(ns.db.gear) do if not seen[guid] then add(g) end end
+        for guid in pairs(ns.db.gear) do if not seen[guid] then out[#out + 1] = ns.AuditOne(guid) end end
     end
     table.sort(out, function(a, b)
         if a.total ~= b.total then return a.total > b.total end

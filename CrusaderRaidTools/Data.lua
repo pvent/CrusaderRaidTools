@@ -115,7 +115,7 @@ ns.DEFAULTS = {
     inviteGuildOnly = true, inviteRank = 3, autoAssist = false, assistRank = 1, assistNames = "",
     summonOn = true, summonPopup = true, summonWhispers = false, summonWords = "123", summonRange = 30,
     summonText = "click to make %s appear", summonWhisperText = "summoning you", summonAnnounceWhisper = true, summonAnnounceYell = true, summonAnnounceSay = true, summonAnnounceRaid = true,
-    auditContent = "AUTO", auditEveryone = false,
+    auditContent = "AUTO", auditEveryone = false, auditPostTo = "GROUP", auditPostMissing = true, auditPostEnchants = true, auditPostGems = true, auditPostGear = false,
     pullAnnounce = "self", lootLog = true, lootTooltip = true, lootTrade = true,
     lootWindow = true, lootQuick = true, lootAnnounce = false, lootScale = 1, lootDE = "", lootBank = "", lootAutoML = false, lootBossML = false, lootML = "", lootThreshold = 0, lootConfirm = "all",
     lootWidth = 290, lootRowHeight = 36, lootSpacing = 2, lootBgAlpha = 0.97, lootRowAlpha = 1, lootFont = "Friz Quadrata", lootFontSize = 12, lootOutline = false,
