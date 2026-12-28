@@ -359,6 +359,7 @@ end
 
 -- After a refused or unanswered inspect wait 1, 2, 4 ... 16 minutes before trying that player again.
 local failures, retryAt = {}, {}
+local looks = {} -- [guid] = inspects in a row that did not show everything
 local function inspectFailed(guid)
     failures[guid] = math.min((failures[guid] or 0) + 1, 5)
     retryAt[guid] = GetTime() + 60 * 2 ^ (failures[guid] - 1)
@@ -407,6 +408,7 @@ local function inspectNext()
         local k = ns.db.known[m.guid]
         local gear = ns.db.gear[m.guid]
         local fresh = k and k.talentsAt and ns.Now() - k.talentsAt < INSPECT_REFRESH and gear and ns.Now() - gear.t < INSPECT_REFRESH
+            and gear.miss and not gear.open -- some slots gave no answer yet
         if wanted[m.guid] then fresh = false end
         if not m.isPlayer and not fresh and m.online and now >= (retryAt[m.guid] or 0)
             and (wanted[m.guid] or not leaveToLogTracker(m.guid)) and UnitIsVisible(m.unit) and CheckInteractDistance(m.unit, 3) and CanInspect(m.unit)
@@ -432,7 +434,11 @@ local function onInspectReady(guid)
     local dressed = good and ns.ReadGear(unit, guid, known(guid).points)
     if good then
         failures[guid], retryAt[guid] = nil, nil
-        if dressed then wanted[guid] = nil else retryAt[guid] = GetTime() + 10 end -- items still loading
+        if dressed then wanted[guid], looks[guid] = nil, nil
+        else -- items still loading or slots without an answer: after 10, 20, 40 ... seconds, at most 5 minutes
+            looks[guid] = math.min((looks[guid] or 0) + 1, 6)
+            retryAt[guid] = GetTime() + math.min(300, looks[guid] <= 3 and 10 or 10 * 2 ^ (looks[guid] - 1))
+        end
         if not m then ns.db.known[guid] = nil end
         ns.RefreshAudit()
     end

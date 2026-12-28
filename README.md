@@ -109,11 +109,13 @@ that happens by itself, one player every two seconds. Gear is kept for two weeks
 - **Gear** compares the stats of each item, weighted for the role, with the best item available before that content.
   Item level is not used, so a crafted piece that is still the best counts as the best. Hover a cell to see
   the comparison and how long the item stays good.
-- **Enchants** and **Gems** have their own tabs: missing, cheap or good. The gems show as icons, with the empty sockets.
+- **Enchants** and **Gems** have their own tabs: missing, weak, fine or good. *Fine* is a strong weapon enchant although another one is better for the role. The gems show as icons, with the empty sockets.
 - **Where is it?** Hover a score for all items behind it, or *What to fix* for every problem with its slot. Click a player for the
   **details window**: each item with its gear score, enchant and gems. **Only what to fix** hides the rest, the arrows go to the next player.
 - The role comes from talents and gear. Click it to change it.
-- **Post** and **Whisper to each** name every problem with its slot. Choose what to tell (missing, cheap enchants, weak gems, weak gear) and
+- **?** is a slot the inspect gave no answer for. It is not counted, and tried again while the player is close. **none** is a slot that was
+  empty three times in a row. Druids are only judged like that outside their forms.
+- **Post** and **Whisper to each** name every problem with its slot. Choose what to tell (missing, weak enchants, weak gems, weak gear) and
   where: raid or party, raid warning, officer or guild chat, your own chat, or a channel you are in. In a channel the game wants one click per line.
   The verdict is never posted. The same settings are in Options -> Group -> Audit.
 

@@ -7,7 +7,7 @@ ns.audit = A
 local RED, YELLOW, GREEN, BLUE, GREY = { 0.95, 0.4, 0.35 }, { 0.95, 0.8, 0.35 }, { 0.4, 0.85, 0.45 }, { 0.31, 0.76, 0.97 }, { 0.5, 0.54, 0.6 }
 local SOFT = { 0.75, 0.8, 0.86 }
 A.RED, A.YELLOW, A.GREEN, A.BLUE, A.GREY, A.SOFT = RED, YELLOW, GREEN, BLUE, GREY, SOFT
-A.ENCHANT = { good = { "ok", GREEN }, weak = { "cheap", YELLOW }, missing = { "none", RED }, unknown = { "?", GREY } }
+A.ENCHANT = { good = { "ok", GREEN }, fine = { "fine", GREEN }, weak = { "weak", YELLOW }, missing = { "none", RED }, unknown = { "?", GREY } }
 
 local UNKNOWN, SCROLL = "Interface\\Icons\\INV_Misc_QuestionMark", "Interface\\Icons\\Trade_Engraving"
 local SOCKET = {}
@@ -61,13 +61,13 @@ local KIND_COLOUR = { missing = RED, socket = RED, gear = YELLOW, enchant = YELL
 function A.Problem(f)
     if f.kind == "missing" then return "not enchanted" end
     if f.kind == "socket" then return f.n .. (f.n == 1 and " empty socket" or " empty sockets") end
-    if f.kind == "enchant" then return "cheap enchant " .. ns.EnchantName(f.id) end
+    if f.kind == "enchant" then return "weak enchant " .. ns.EnchantName(f.id) .. (f.best and " (best: " .. ns.EnchantName(f.best) .. ")" or "") end
     if f.kind == "gem" then return (f.n > 1 and f.n .. "x " or "") .. ns.ItemName(f.id) .. " (" .. f.problem .. ")" end
     return (f.id and ns.ItemName(f.id) or "nothing worn") .. " (" .. percent(f.share) .. " of the best)"
 end
 
 -- Short form for the table: what, then the icons of the items it is about.
-local GROUPS = { { "missing", "No enchant" }, { "socket", "Empty socket" }, { "gear", "Weak gear" }, { "enchant", "Cheap enchant" }, { "gem", "Weak gem" } }
+local GROUPS = { { "missing", "No enchant" }, { "socket", "Empty socket" }, { "gear", "Weak gear" }, { "enchant", "Weak enchant" }, { "gem", "Weak gem" } }
 function A.Summary(r)
     local out = {}
     for _, text in ipairs(r.extra) do out[#out + 1] = paint(text, RED) end
@@ -78,6 +78,7 @@ function A.Summary(r)
         end
         if last then out[#out + 1] = paint(group[2], KIND_COLOUR[group[1]]) .. " " .. icons end
     end
+    if r.unseen > 0 then out[#out + 1] = paint(r.unseen .. " not seen yet", GREY) end
     return #out > 0 and table.concat(out, "  ") or "nothing"
 end
 
@@ -115,13 +116,14 @@ function A.IssueList(r)
         line(icon(A.ItemId(r, f.i), 16) .. " " .. ns.AUDIT_SLOTS[f.i].label .. ": " .. (f.kind == "gem" and icon(f.id, 14) .. " " or "") .. A.Problem(f), KIND_COLOUR[f.kind])
     end
     if #r.findings + #r.extra == 0 then line("Nothing to fix.", GREEN) end
+    if r.unseen > 0 then line(r.unseen .. " slots gave no answer yet and are not counted.", GREY) end
 end
 
 function A.GearLines(r, i)
     local c = r.slots[i]
     if not c then return end
     if c.with then line("Counted together with the main hand.", GREY) return end
-    if c.unseen then line("Not seen yet, so not counted. Rescan to try again.", GREY) end
+    if c.unseen then line("The inspect gave no answer for this slot yet, so it is not counted. It is tried again while the player is close.", GREY) end
     if c.share then line(percent(c.share) .. " of the best item from before this content:", A.ShareColour(c.share)) end
     if c.ref then
         line(icon(c.ref.id) .. " " .. ns.ItemName(c.ref.id) .. (c.ref.crafted and " (crafted)" or "")
@@ -135,7 +137,10 @@ function A.EnchantLines(r, i)
     if not e then return end
     line(e.state == "missing" and "Not enchanted" or ns.EnchantName(e.id), A.ENCHANT[e.state][2])
     if e.state == "unknown" then line("This enchant is not in the list, so it is not judged.", GREY) end
-    if e.best and e.best ~= e.id and e.state ~= "good" then line("Best for " .. r.role.label .. ": " .. ns.EnchantName(e.best), BLUE) end
+    if e.best and e.best ~= e.id and e.state ~= "good" then
+        line("Best for " .. r.role.label .. ": " .. ns.EnchantName(e.best), BLUE)
+        if e.share then line("Worth " .. percent(e.share) .. " of that one" .. (e.state == "fine" and ", still a strong enchant." or ". Below " .. percent(r.content.good) .. " counts as weak for " .. r.content.label .. "."), SOFT) end
+    end
 end
 
 function A.GemLines(r, i)
@@ -148,7 +153,7 @@ end
 ---------------------------------------------------------------- posting
 
 A.KINDS = {
-    { key = "auditPostMissing", label = "Missing", long = "Missing enchants and gems" }, { key = "auditPostEnchants", label = "Cheap enchants", long = "Cheap enchants" },
+    { key = "auditPostMissing", label = "Missing", long = "Missing enchants and gems" }, { key = "auditPostEnchants", label = "Weak enchants", long = "Weak enchants" },
     { key = "auditPostGems", label = "Weak gems", long = "Weak gems" }, { key = "auditPostGear", label = "Weak gear", long = "Weak gear" },
 }
 local SETTING = { missing = "auditPostMissing", socket = "auditPostMissing", enchant = "auditPostEnchants", gem = "auditPostGems", gear = "auditPostGear" }
@@ -228,7 +233,7 @@ end
 
 local function anyKind()
     for _, k in ipairs(A.KINDS) do if ns.set[k.key] then return true end end
-    ns.Say("Choose first what to post: missing, cheap enchants, weak gems or weak gear.")
+    ns.Say("Choose first what to post: missing, weak enchants, weak gems or weak gear.")
 end
 
 -- The game only accepts text for a channel straight from a click, so there each click sends one line.
@@ -352,7 +357,7 @@ local function drawRow(row, i)
     local id, c, e, g = A.ItemId(r, i), r.slots[i], r.enchantCells[i], r.gemCells[i]
     row.item.icon:SetTexture(id and GetItemIcon(id) or UNKNOWN)
     row.item.icon:SetAlpha(id and 1 or 0.3)
-    row.item.text:SetText(paint(s.label, GREY) .. "  " .. (id and itemName(id) or paint("nothing", c and c.empty and RED or GREY)))
+    row.item.text:SetText(paint(s.label, GREY) .. "  " .. (id and itemName(id) or c and c.empty and paint("nothing", RED) or paint(c and c.unseen and "not seen yet" or "", GREY)))
     local share = c and c.share
     row.share.text:SetText(share and percent(share) or "")
     local colour = A.ShareColour(share or 1)
@@ -392,7 +397,7 @@ function ns.RefreshAuditDetails()
         win.fit:SetText(paint(r.verdict.label .. " " .. percent(r.total), { r.verdict.r, r.verdict.g, r.verdict.b }) .. "   Gear " .. paint(percent(r.gear), A.ShareColour(r.gear))
             .. (r.enchants and "   Enchants " .. paint(percent(r.enchants), A.ShareColour(r.enchants)) or "") .. (r.gems and "   Gems " .. paint(percent(r.gems), A.ShareColour(r.gems)) or ""))
         win.info:SetText(#r.extra > 0 and paint(table.concat(r.extra, "; "), RED)
-            or "For " .. r.content.label .. ". Inspected " .. date("%d %b %H:%M", r.g.t) .. ".")
+            or "For " .. r.content.label .. ". Inspected " .. date("%d %b %H:%M", r.g.t) .. "." .. (r.unseen > 0 and " " .. r.unseen .. " not seen yet and not counted." or ""))
         for i in ipairs(ns.AUDIT_SLOTS) do
             if not onlyIssues or hasIssue(i) then n = n + 1 drawRow(rows[n] or newRow(n), i) end
         end

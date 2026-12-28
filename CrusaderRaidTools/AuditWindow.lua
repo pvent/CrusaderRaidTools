@@ -61,7 +61,7 @@ local VIEWS = {
     { key = "overview", label = "Overview", cell = overviewCell },
     { key = "gear", label = "Gear", cell = gearCell, total = "gear",
         hint = "100% is the best item from before this content. Blue is above that. Hover for the comparison, click for all details." },
-    { key = "enchants", label = "Enchants", cell = enchantCell, total = "enchants", hint = "Cheap: an enchant, but well below the best one for the role. Hover for the best one, click for all details." },
+    { key = "enchants", label = "Enchants", cell = enchantCell, total = "enchants", hint = "Weak: well below the best one for the role. Fine: strong, but another one is better. Hover for the best one, click for all details." },
     { key = "gems", label = "Gems", cell = gemCell, total = "gems", hint = "The gems themselves. ! is low quality, or stats the role does not use. Hover for names, click for all details." },
 }
 local function current()
