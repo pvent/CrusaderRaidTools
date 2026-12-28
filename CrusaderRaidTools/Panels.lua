@@ -1,12 +1,13 @@
 -- The bars and lists on the screen: which are on, where each one shows, and the small panel to set that.
 local _, ns = ...
 
--- on, where: names of the settings. frame: global name, to know what can be seen right now.
+-- may: only shows while this is true. on, where: names of the settings. frame: global name, to know what can be seen right now.
 ns.PANELS = {
     { key = "tracker", label = "Cooldowns", on = "shown", where = "visibility", frame = "CrusaderRaidToolsTracker", refresh = function() ns.RefreshTracker() end },
     { key = "mana", label = "Mana", on = "manaShown", where = "manaWhere", frame = "CrusaderRaidToolsMana", refresh = function() ns.RefreshMana() end },
     { key = "buffs", label = "My buffs", on = "buffList", where = "buffWhere", frame = "CrusaderRaidToolsBuffs", refresh = function() ns.RefreshBuffs() end },
-    { key = "marks", label = "Marks bar", on = "markBar", where = "markWhere", frame = "CrusaderRaidToolsMarkBar", refresh = function() ns.marks.RefreshBar() end },
+    { key = "marks", label = "Marks bar", on = "markBar", where = "markWhere", frame = "CrusaderRaidToolsMarkBar", refresh = function() ns.marks.RefreshBar() end,
+        may = function() return not IsInRaid() or UnitIsGroupLeader("player") or UnitIsGroupAssistant("player") end },
     { key = "bar", label = "Quick bar", on = "barShown", where = "barWhere", frame = "CrusaderRaidToolsBar", refresh = function() ns.RefreshBar() end },
 }
 ns.WHERE = {
@@ -40,7 +41,7 @@ function ns.PanelOpened(key) return ns.set[byKey[key].on] and opened[key] == zon
 
 function ns.PanelOn(key)
     local p = byKey[key]
-    if not ns.set[p.on] then return false end
+    if not ns.set[p.on] or p.may and not p.may() then return false end
     return opened[key] == zone() or (RULES[ns.set[p.where]] or RULES.always)() and true or false
 end
 
@@ -68,6 +69,10 @@ function ns.TogglePanel(key)
     local p = byKey[key]
     local frame = _G[p.frame]
     local seen = frame and frame:IsShown()
+    if p.may and not p.may() then
+        seen = ns.set[p.on]
+        ns.Say(p.label .. (seen and " off." or " on. It shows once you are leader or assistant."))
+    end
     if key == "buffs" and not seen then
         if not ns.HasOwnBuffs() then ns.Say("Your class has no buffs to give to others.") return end
         if InCombatLockdown() then ns.Say("My buffs opens after the fight; the game does not allow it in combat.") end

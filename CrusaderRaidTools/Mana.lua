@@ -1,7 +1,7 @@
 -- The mana window: healers by default, plus whoever you want to keep an eye on for Innervate and Mana Tide.
 local _, ns = ...
 
-local HEADER = 22
+local HEADER = 17
 local mana
 local rows = {}
 
@@ -246,13 +246,11 @@ function ns.CreateMana()
     h:SetHeight(HEADER)
     mana.header = h
     ns.Fill(h, "BACKGROUND", 0.06, 0.07, 0.09, 1):SetAllPoints()
-    local edit = ns.TextButton(h, "Edit", 36, function() ns.OpenOptions("mana") end)
-    edit:SetPoint("RIGHT", -2, 0)
-    edit:SetHeight(18)
     mana.info = ns.Text(h, 11)
     mana.info:SetPoint("LEFT", 6, 0)
-    mana.info:SetPoint("RIGHT", edit, "LEFT", -4, 0)
+    mana.info:SetPoint("RIGHT", -4, 0)
     mana.info:SetTextColor(0.7, 0.76, 0.82)
+    ns.OptionsHeader(h, "Mana", "mana")
     ns.MakeMovable(mana, h, "mana", function() return ns.set.manaLocked end, function() return ns.set.manaGrowUp end)
     ns.RestorePosition(mana, "mana", "CENTER", 320, 180)
 end

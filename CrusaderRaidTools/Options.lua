@@ -510,65 +510,72 @@ local function rollPage(p)
     hint(p, -350, "They see the same window with a Vote button if they have this addon. Votes are advice: the game only lets the master looter give the item.")
 end
 
-local STYLES = { { "text", "Full text" }, { "short", "Single letter" }, { "icon", "Icons" } }
-local function menuPage(p)
-    local function label(x, y, text, blue)
-        local fs = ns.Text(p, blue and 12 or 11)
-        fs:SetPoint("TOPLEFT", x, y)
-        if blue then fs:SetTextColor(0.31, 0.76, 0.97) else fs:SetTextColor(0.7, 0.76, 0.82) end
-        fs:SetText(text)
+-- Texts and order of the window's menu ("pages") or the quick bar ("quick"), which also has a checkbox per button.
+local function itemList(p, store, top, height)
+    local count = #ns.PageOrder(store)
+    for i, col in ipairs({ store == "quick" and "Shown" or "Page", "Text", "Letter", "Order" }) do
+        local fs = ns.Text(p, 11)
+        fs:SetPoint("TOPLEFT", ({ 0, 110, 256, 312 })[i], top)
+        fs:SetTextColor(0.7, 0.76, 0.82)
+        fs:SetText(col)
     end
-    picker(p, 0, 0, "Menu in the window", "menuStyle", function() return STYLES end)
-    toggle(p, 225, -14, "Minimap button", "minimap")
-    ns.TextButton(p, "All bars: on, off and where", 200, function() ns.ToggleBars() end):SetPoint("TOPLEFT", 225, -42)
-
-    label(0, -48, "Quick bar", true)
-    toggle(p, 0, -66, "Show quick bar", "barShown")
-    toggle(p, 225, -66, "Lock position", "barLocked")
-    toggle(p, 0, -88, "Expandable (right-click)", "barExpandable")
-    picker(p, 0, -116, "Buttons", "barStyle", function() return STYLES end)
-    picker(p, 225, -116, "Direction", "barLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
-    slider(p, 0, -160, "Button size", "barSize", 18, 44, 2)
-    slider(p, 225, -160, "Background", "barBgAlpha", 0, 1, 0.05, true)
-
-    label(0, -206, "Buttons", true)
-    label(0, -224, "On quick bar")
-    label(110, -224, "Text")
-    label(256, -224, "Letter")
-    label(312, -224, "Order")
-    for i in ipairs(ns.PAGES) do
-        local y = -240 - (i - 1) * 24
-        local function page() return ns.PageOrder()[i] end
-        local box = checkbox(p, 0, y, "", function() return ns.db.barButtons[page().key] ~= false end,
-            function(v) ns.db.barButtons[page().key] = v end)
-        box:SetWidth(100)
-        local name = ns.Text(box, 12)
-        name:SetPoint("LEFT", 21, 0)
-        onRefresh(function() name:SetText(page().label) end)
+    for i = 1, count do
+        local y = top - 15 - (i - 1) * height
+        local function item() return ns.PageOrder(store)[i] end
+        local name
+        if store == "quick" then
+            local box = checkbox(p, 0, y, "", function() return ns.ActionOn(item()) end, function(v) ns.SetActionOn(item(), v) end)
+            box:SetSize(100, height - 1)
+            name = ns.Text(box, 12)
+            name:SetPoint("LEFT", 21, 0)
+        else
+            name = ns.Text(p, 12)
+            name:SetPoint("TOPLEFT", 0, y - 4)
+        end
+        onRefresh(function() name:SetText(item().label) end)
         local function text(x, width, what, limit)
-            local e = ns.EditBox(p, width)
+            local e = ns.EditBox(p, width, height - 2)
             e:SetPoint("TOPLEFT", x, y)
             e:SetMaxLetters(limit)
             e:SetScript("OnEnterPressed", function() e:ClearFocus() end)
-            e:SetScript("OnEscapePressed", function() e:SetText(ns.PageText(page(), what)) e:ClearFocus() end)
+            e:SetScript("OnEscapePressed", function() e:SetText(ns.PageText(item(), what)) e:ClearFocus() end)
             e:SetScript("OnEditFocusLost", function()
-                ns.SetPageText(page(), what, e:GetText():match("^%s*(.-)%s*$"))
-                e:SetText(ns.PageText(page(), what))
+                ns.SetPageText(item(), what, e:GetText():match("^%s*(.-)%s*$"))
+                e:SetText(ns.PageText(item(), what))
                 changed()
             end)
-            onRefresh(function() e:SetText(ns.PageText(page(), what)) end)
+            onRefresh(function() e:SetText(ns.PageText(item(), what)) end)
         end
         text(110, 136, "label", 12)
         text(256, 44, "short", 2)
-        local function move(delta) ns.MovePage(i, delta) ns.RefreshOptions() changed() end
-        local up = ns.TextButton(p, "Up", 40, function() move(-1) end)
-        up:SetPoint("TOPLEFT", 312, y)
-        up:SetShown(i > 1)
-        local down = ns.TextButton(p, "Down", 46, function() move(1) end)
-        down:SetPoint("TOPLEFT", 356, y)
-        down:SetShown(i < #ns.PAGES)
+        local function move(delta) ns.MovePage(store, i, delta) ns.RefreshOptions() changed() end
+        for _, b in ipairs({ { "Up", 40, 312, -1, i > 1 }, { "Down", 46, 356, 1, i < count } }) do
+            local button = ns.TextButton(p, b[1], b[2], function() move(b[4]) end)
+            button:SetPoint("TOPLEFT", b[3], y)
+            button:SetHeight(height - 2)
+            button:SetShown(b[5])
+        end
     end
-    label(0, -244 - #ns.PAGES * 24, "Empty a field to get the standard text back. Drag the bar to move it.")
+    hint(p, top - 18 - count * height, "Empty a field to get the standard text back.")
+end
+
+local STYLES = function() return { { "text", "Full text" }, { "short", "Single letter" }, { "icon", "Icons" } } end
+local function quickPage(p)
+    toggle(p, 0, 0, "Show quick bar", "barShown")
+    toggle(p, 225, 0, "Lock position", "barLocked")
+    toggle(p, 0, -22, "One button, right-click for the rest", "barExpandable")
+    ns.TextButton(p, "All bars: on, off and where", 200, function() ns.ToggleBars() end):SetPoint("TOPLEFT", 225, -22)
+    picker(p, 0, -50, "Buttons", "barStyle", STYLES)
+    picker(p, 225, -50, "Direction", "barLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
+    slider(p, 0, -92, "Button size", "barSize", 18, 44, 2)
+    slider(p, 225, -92, "Background", "barBgAlpha", 0, 1, 0.05, true)
+    itemList(p, "quick", -132, 20)
+end
+
+local function menuPage(p)
+    picker(p, 0, 0, "Menu in the window", "menuStyle", STYLES)
+    toggle(p, 225, -14, "Minimap button", "minimap")
+    itemList(p, "pages", -52, 24)
 end
 
 ---------------------------------------------------------------- window
@@ -582,9 +589,10 @@ local TABS = {
         { key = "look", label = "Shared look", { "Shared look", sharedLookPage } } },
     { key = "group", label = "Group", width = 60, { { "Invites", groupPage }, { "Raid", raidPage } } },
     { key = "loot", label = "Loot", width = 60, { { "Handing out", handOutPage }, { "Rolls", rollPage }, { "Window & history", lootWindowPage } } },
-    { key = "menu", label = "Menu & bars", width = 90, { { "Menu", menuPage } } },
+    { key = "menu", label = "Menu & bars", width = 90, { { "Quick bar", quickPage }, { "Window menu", menuPage } } },
 }
 local current = 1
+local testButton
 
 local function light(b, on) b.text:SetTextColor(on and 0.31 or 0.8, on and 0.76 or 0.8, on and 0.97 or 0.8) end
 
@@ -592,6 +600,7 @@ local function light(b, on) b.text:SetTextColor(on and 0.31 or 0.8, on and 0.76 
 local function selectTab(index, group, sub)
     current = index
     local tab = TABS[index]
+    testButton:SetShown(tab.key == "windows")
     tab.at = group or tab.at or 1
     tab[tab.at].at = sub or tab[tab.at].at or 1
     for i, t in ipairs(TABS) do
@@ -641,8 +650,9 @@ local function create()
             end
         end
     end
-    local test = ns.TextButton(win, "Test mode", 62, function() SlashCmdList["CRUSADERRAIDTOOLS"]("test") end)
-    test:SetPoint("TOPRIGHT", -20, -34)
+    testButton = ns.TextButton(win, "Test mode", 66, function() SlashCmdList["CRUSADERRAIDTOOLS"]("test") end)
+    testButton:SetPoint("TOPRIGHT", -20, -60)
+    testButton:SetHeight(18)
     selectTab(1)
 end
 

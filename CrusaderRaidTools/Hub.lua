@@ -3,7 +3,7 @@ local _, ns = ...
 
 local BAR_H, PAD, ROW_H = 26, 6, 24
 
--- Shared by the menu and the quick bar. win: the page's frame name.
+-- The menu of the window. win: the page's frame name.
 ns.PAGES = {
     { key = "audit", label = "Audit", short = "A", tip = "Prep audit", win = "Audit", icon = "Interface\\Icons\\INV_Chest_Plate06", fn = function() ns.ShowAudit() end },
     { key = "check", label = "Check", short = "C", tip = "Raid check: food, flasks, buffs", win = "Readiness", icon = "Interface\\Icons\\INV_Misc_Food_15", fn = function() ns.ShowReadiness() end },
@@ -15,41 +15,78 @@ ns.PAGES = {
     { key = "import", label = "Invites", short = "I", tip = "Invite from Raid-Helper or a list", win = "Import", icon = "Interface\\Icons\\INV_Letter_15", fn = function() ns.ShowImport() end },
     { key = "cc", label = "Breaks", short = "K", tip = "Crowd control breaks", win = "Breaks", icon = "Interface\\Icons\\Spell_Nature_Polymorph", fn = function() ns.ShowBreaks() end },
     { key = "options", label = "Options", short = "O", tip = "Options", win = "Options", icon = "Interface\\Icons\\Trade_Engineering", fn = function() ns.ToggleOptions() end },
-    -- Only on the quick bar: not a page of the window.
-    { key = "bars", label = "Bars", short = "B", tip = "Which bars and lists show, and where", more = "Right-click: all on or off", icon = "Interface\\Icons\\INV_Misc_Spyglass_03", barOnly = true, fn = function(b) ns.ToggleBars(b) end },
 }
-local byKey, byWin = {}, {}
-for _, p in ipairs(ns.PAGES) do
-    byKey[p.key] = p
-    if p.win then byWin["CrusaderRaidTools" .. p.win] = p end
+
+-- The quick bar: things to do, not pages. on: shown unless the user chose otherwise.
+ns.ACTIONS = {
+    { key = "reserves", on = true, label = "Soft res", short = "SR", tip = "Import soft reserves", icon = "Interface\\Icons\\INV_Scroll_03", fn = function() ns.ShowReserves() end },
+    { key = "import", on = true, label = "Roster", short = "RI", tip = "Import a roster and invite it", icon = "Interface\\Icons\\INV_Letter_15", fn = function() ns.ShowImport() end },
+    { key = "invite", on = true, label = "Invite", short = "I", tip = "Invite the guild", more = "Asks once more. The rank is set in Options, Group.", icon = "Interface\\Icons\\INV_Misc_Horn_01", fn = function() ns.InviteGuild() end },
+    { key = "disband", on = true, label = "Disband", short = "D", tip = "Save the raid and remove everyone", more = "Asks once more.", icon = "Interface\\Icons\\Ability_Rogue_FeignDeath", fn = function() ns.Disband() end },
+    { key = "reinvite", on = true, label = "Reinvite", short = "RE", tip = "Bring the saved raid back", icon = "Interface\\Icons\\Spell_Shadow_Twilight", fn = function() ns.Reinvite() end },
+    { key = "loot", on = true, label = "Loot", short = "L", tip = "Loot history", icon = "Interface\\Icons\\INV_Misc_Bag_08", fn = function() ns.ShowLoot() end },
+    { key = "audit", on = true, label = "Audit", short = "A", tip = "Prep audit", icon = "Interface\\Icons\\INV_Chest_Plate06", fn = function() ns.ShowAudit() end },
+    { key = "buffs", on = true, label = "My buffs", short = "B", tip = "Show or hide My buffs", icon = "Interface\\Icons\\Spell_Holy_WordFortitude", fn = function() ns.TogglePanel("buffs") end },
+    { key = "check", label = "Raid check", short = "C", tip = "Food, flasks and buffs", icon = "Interface\\Icons\\INV_Misc_Food_15", fn = function() ns.ShowReadiness() end },
+    { key = "ready", label = "Ready?", short = "R", tip = "Start a ready check", icon = "Interface\\RaidFrame\\ReadyCheck-Ready", fn = function()
+        if UnitIsGroupLeader("player") or UnitIsGroupAssistant("player") then DoReadyCheck() else ns.Say("Only the leader or an assistant can start a ready check.") end
+    end },
+    { key = "tracker", label = "Cooldowns", short = "CD", tip = "Show or hide the cooldowns", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", fn = function() ns.TogglePanel("tracker") end },
+    { key = "mana", label = "Mana", short = "MA", tip = "Show or hide the mana window", icon = "Interface\\Icons\\INV_Potion_76", fn = function() ns.TogglePanel("mana") end },
+    { key = "assign", label = "Assign", short = "S", tip = "Boss assignments", icon = "Interface\\Icons\\INV_Misc_Note_01", fn = function() ns.ShowAssign() end },
+    { key = "bless", label = "Blessings", short = "P", tip = "Paladin blessings", icon = "Interface\\Icons\\Spell_Magic_GreaterBlessingofKings", fn = function() ns.ShowBlessings() end },
+    { key = "marks", label = "Marks", short = "M", tip = "Raid marks", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", fn = function() ns.ShowMarks() end },
+    { key = "bars", label = "Bars", short = "BA", tip = "Which bars and lists show, and where", more = "Right-click: all on or off", icon = "Interface\\Icons\\INV_Misc_Spyglass_03",
+        fn = function(b) ns.ToggleBars(b) end, right = function() ns.ToggleAllPanels() end },
+}
+
+-- Both lists can be edited: order and texts are kept in ns.db.pages and ns.db.quick.
+local LISTS = { pages = ns.PAGES, quick = ns.ACTIONS }
+local byKey, byWin = { pages = {}, quick = {} }, {}
+for store, list in pairs(LISTS) do
+    for _, p in ipairs(list) do
+        p.store, byKey[store][p.key] = store, p
+        if p.win then byWin["CrusaderRaidTools" .. p.win] = p end
+    end
 end
 
--- Pages in the order the user chose; new ones go to the end.
-function ns.PageOrder()
-    local saved, out, seen = ns.db.pages, {}, {}
-    for _, key in ipairs(saved.order or {}) do
-        if byKey[key] and not seen[key] then out[#out + 1], seen[key] = byKey[key], true end
+-- A list in the order the user chose; new ones go to the end.
+function ns.PageOrder(store)
+    local out, seen = {}, {}
+    for _, key in ipairs(ns.db[store].order or {}) do
+        if byKey[store][key] and not seen[key] then out[#out + 1], seen[key] = byKey[store][key], true end
     end
-    for _, p in ipairs(ns.PAGES) do if not seen[p.key] then out[#out + 1] = p end end
+    for _, p in ipairs(LISTS[store]) do if not seen[p.key] then out[#out + 1] = p end end
     return out
 end
 
-function ns.MovePage(index, delta)
+function ns.MovePage(store, index, delta)
     local keys = {}
-    for i, p in ipairs(ns.PageOrder()) do keys[i] = p.key end
+    for i, p in ipairs(ns.PageOrder(store)) do keys[i] = p.key end
     if not keys[index + delta] then return end
     keys[index], keys[index + delta] = keys[index + delta], keys[index]
-    ns.db.pages.order = keys
+    ns.db[store].order = keys
 end
 
 -- what: "label" or "short"; the user's own text comes first.
 function ns.PageText(p, what)
-    local own = ns.db.pages[what]
+    local own = p.store and ns.db[p.store][what]
     return own and own[p.key] or p[what]
 end
 function ns.SetPageText(p, what, text)
-    ns.db.pages[what] = ns.db.pages[what] or {}
-    ns.db.pages[what][p.key] = text ~= "" and text ~= p[what] and text or nil
+    local db = ns.db[p.store]
+    db[what] = db[what] or {}
+    db[what][p.key] = text ~= "" and text ~= p[what] and text or nil
+end
+
+function ns.ActionOn(p)
+    local own = ns.db.quick.on and ns.db.quick.on[p.key]
+    if own == nil then return p.on or false end
+    return own
+end
+function ns.SetActionOn(p, on)
+    ns.db.quick.on = ns.db.quick.on or {}
+    ns.db.quick.on[p.key] = on
 end
 
 -- Text, letter or icon on a menu or bar button.
@@ -98,9 +135,7 @@ local function navWidth() return ns.set.menuStyle == "text" and 84 or 36 end
 function ns.RefreshHub()
     if not hub or not current then return end
     local w = navWidth()
-    local pages = {}
-    for _, p in ipairs(ns.PageOrder()) do if not p.barOnly then pages[#pages + 1] = p end end
-    for i, p in ipairs(pages) do
+    for i, p in ipairs(ns.PageOrder("pages")) do
         local b = nav[i]
         b:SetSize(w - PAD * 2 + 4, ROW_H)
         b:SetPoint("TOPLEFT", 4, -BAR_H - PAD - (i - 1) * (ROW_H + 3))
@@ -131,14 +166,12 @@ local function create()
     hub.side:SetPoint("TOPLEFT")
     hub.side:SetPoint("BOTTOMLEFT")
     ns.Fill(hub.side, "BACKGROUND", 0.09, 0.1, 0.13, 1):SetAllPoints()
-    for _, p in ipairs(ns.PAGES) do
-        if not p.barOnly then
-            local b = ns.PageButton(hub.side)
-            nav[#nav + 1] = b
-            b:SetScript("OnClick", function(self)
-                if byWin[current.name] ~= self.page then self.page.fn() end -- a second click must not close the window
-            end)
-        end
+    for i in ipairs(ns.PAGES) do
+        local b = ns.PageButton(hub.side)
+        nav[i] = b
+        b:SetScript("OnClick", function(self)
+            if byWin[current.name] ~= self.page then self.page.fn() end -- a second click must not close the window
+        end)
     end
     local bar = CreateFrame("Frame", nil, hub)
     bar:SetPoint("TOPLEFT")
@@ -192,7 +225,7 @@ end
 
 -- Opens the page used last, or closes the window.
 function ns.ToggleHub()
-    if current then hub:Hide() else (byKey[ns.set.lastPage] or ns.PAGES[1]).fn() end
+    if current then hub:Hide() else (byKey.pages[ns.set.lastPage] or ns.PAGES[1]).fn() end
 end
 ns.Command("menu", function() ns.ToggleHub() end)
 
@@ -201,15 +234,16 @@ ns.Command("menu", function() ns.ToggleHub() end)
 local BAR_PAD, GAP = 4, 3
 local bar
 local buttons = {}
-local MAIN_PAGE = { key = "main", label = "CRT", short = "C", tip = "Open main window", icon = "Interface\Icons\INV_Misc_Spyglass_03" }
+-- Always first. With barExpandable the others only show after a right-click on it.
+local MAIN = { key = "main", label = "CRT", short = "C", tip = "Open or close the window", icon = ns.ICON }
 
 function ns.RefreshBar()
     if not bar then return end
     local style, size, vertical = ns.set.barStyle, ns.set.barSize, ns.set.barLayout == "col"
     local expandable, expanded = ns.set.barExpandable, ns.set.barExpanded
-    local shown, longest = {}, expandable and #MAIN_PAGE.label or 0
-    for _, p in ipairs(ns.PageOrder()) do
-        if ns.db.barButtons[p.key] ~= false then
+    local shown, longest = {}, #MAIN.label
+    for _, p in ipairs(ns.PageOrder("quick")) do
+        if ns.ActionOn(p) then
             shown[#shown + 1] = p
             longest = math.max(longest, #ns.PageText(p, "label"))
         end
@@ -223,11 +257,8 @@ function ns.RefreshBar()
         b:SetPoint("TOPLEFT", BAR_PAD + (vertical and 0 or (slot - 1) * (width + GAP)), -BAR_PAD - (vertical and (slot - 1) * (size + GAP) or 0))
         b:Draw(page, style, size)
     end
-    bar.main:SetShown(expandable and true or false)
-    if expandable then
-        MAIN_PAGE.more = expanded and "Right-click: collapse quick bar" or "Right-click: expand quick bar"
-        place(bar.main, MAIN_PAGE)
-    end
+    MAIN.more = not expandable and "Right-click: options" or expanded and "Right-click: fewer buttons" or "Right-click: all buttons"
+    place(bar.main, MAIN)
     local showAll = not expandable or expanded
     for i, b in ipairs(buttons) do
         local on = showAll and shown[i] ~= nil
@@ -253,16 +284,18 @@ function ns.CreateBar()
     bar.main = ns.PageButton(bar)
     bar.main:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     bar.main:SetScript("OnClick", function(_, click)
-        if click == "RightButton" then ns.set.barExpanded = not ns.set.barExpanded ns.RefreshBar() else ns.ToggleHub() end
+        if click ~= "RightButton" then ns.ToggleHub()
+        elseif ns.set.barExpandable then ns.set.barExpanded = not ns.set.barExpanded ns.RefreshBar()
+        else ns.OpenOptions("menu") end
     end)
     bar.main:RegisterForDrag("LeftButton")
     bar.main:SetScript("OnDragStart", bar:GetScript("OnDragStart"))
     bar.main:SetScript("OnDragStop", bar:GetScript("OnDragStop"))
-    for i in ipairs(ns.PAGES) do
+    for i in ipairs(ns.ACTIONS) do
         local b = ns.PageButton(bar)
         b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b:SetScript("OnClick", function(_, click)
-            if click ~= "RightButton" then b.page.fn(b) elseif b.page.barOnly then ns.ToggleAllPanels() end
+            if click ~= "RightButton" then b.page.fn(b) elseif b.page.right then b.page.right() end
         end)
         b:RegisterForDrag("LeftButton")
         b:SetScript("OnDragStart", bar:GetScript("OnDragStart"))
