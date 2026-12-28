@@ -230,7 +230,8 @@ Use only one loot addon at a time. To keep another loot window, switch this one 
 1. `/crt import`, paste the link of the event or raid plan and press **Read**. Addons cannot open web pages, so
    the link turns into the address of the event data.
 2. Copy that address into your browser, copy everything on the page and paste it back. Press **Read** again.
-3. Check the list. Bench, late, tentative and absent players start unticked. If a Discord name is not the character name,
+3. Check the list. Composition groups come first (Group 1, Group 2, ...), followed by Bench, Tentative, Late and Absent sections.
+   Click a section header to tick or untick everyone in it. Bench, late, tentative and absent players start unticked. If a Discord name is not the character name,
    click the character and type the right one; it is remembered for the next raid.
 4. Press **Invite**. You can press it again later for those who did not join.
 
