@@ -36,4 +36,5 @@ SoftRes.lua
 Loot.lua
 Rolls.lua
 LootWindow.lua
+BagLoot.lua
 Options.lua

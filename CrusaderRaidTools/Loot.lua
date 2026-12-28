@@ -464,11 +464,27 @@ function ns.ExpectAward(a, theirs)
     end)
 end
 
+-- An item given by mistake and rolled again: its entry already has a type, but the holder still has it. used: entries
+-- of this session, so a second copy gets an entry of its own.
+local function again(id, holder, used)
+    for i = #ns.db.loot, 1, -1 do
+        local e = ns.db.loot[i]
+        if ns.Now() - e.t > 12 * 3600 then return end
+        if e.id == id and not e.traded and not used[e] and (e.who == holder or e.first == holder) then return e end
+    end
+end
+
 -- For items that were looted before the roll: the entry of whoever holds it gets the new owner.
 function ns.RecordAward(a, holder)
     if not ns.set.lootLog then return end
-    local e = newest(a.id, holder, 12 * 3600, true) or newest(a.id, a.who, 12 * 3600, true)
-    if not e then save(a.link, a.who, a) return end
+    local used = {}
+    if a.session then
+        a.session.used = a.session.used or used
+        used = a.session.used
+    end
+    local e = newest(a.id, holder, 12 * 3600, true) or newest(a.id, a.who, 12 * 3600, true) or again(a.id, holder, used)
+    if not e then used[save(a.link, a.who, a)] = true return end
+    used[e] = true
     if e.who ~= a.who then
         local m = ns.FindMember(a.who)
         e.first, e.who, e.class = e.first or e.who, a.who, m and m.class

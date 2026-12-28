@@ -34,6 +34,8 @@ local function panel(name, title, width, height)
     return f
 end
 
+ns.LootPanel = panel
+
 local function itemTooltip(owner, link)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetHyperlink(link:match("|H(item:[^|]+)|h") or link)
@@ -80,6 +82,56 @@ local quick -- { key, till } of the button pressed once
 local function assigned(kind) return ns.set[QUICK[kind]] ~= "" and ns.FindMember(ns.set[QUICK[kind]]) or nil end
 local function quickSure(key) return quick ~= nil and quick.key == key and GetTime() <= quick.till end
 
+-- Choosing who that is, from the group. Opens from a button nobody is set for, or with a right-click on it.
+local chooser
+local function drawChooser()
+    local kind = chooser.kind
+    local now = ns.set[QUICK[kind]]
+    chooser.title:SetText(kind == "BANK" and "Who is the banker?" or "Who disenchants?")
+    chooser.now:SetText(now == "" and "Nobody chosen yet." or "Now: " .. now .. (assigned(kind) and "" or ", not in the group"))
+    local list = {}
+    for i, m in ipairs(ns.roster) do list[i] = m end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    for i, b in ipairs(chooser.names) do
+        local m = list[i]
+        b:SetShown(m ~= nil)
+        b.who = m and m.name
+        if m then b.text:SetText(colourName(m.name, m.class)) end
+    end
+    chooser:SetHeight(76 + math.ceil(math.min(#list, 40) / 3) * 20)
+end
+local function setAssigned(name)
+    ns.set[QUICK[chooser.kind]] = name
+    quick = nil
+    chooser:Hide()
+    ns.RefreshOptions()
+    ns.RefreshRolls()
+end
+local function chooseAssigned(kind, anchor)
+    if not chooser then
+        chooser = panel("CrusaderRaidToolsAssigned", "", 380, 100)
+        chooser:SetFrameStrata("DIALOG")
+        chooser.now = ns.Text(chooser, 11)
+        chooser.now:SetPoint("TOPLEFT", 8, -30)
+        chooser.names = {}
+        for i = 1, 40 do
+            local b = ns.TextButton(chooser, "", 119, function(self) setAssigned(self.who) end)
+            b:SetHeight(18)
+            b:SetPoint("TOPLEFT", 8 + (i - 1) % 3 * 122, -48 - math.floor((i - 1) / 3) * 20)
+            chooser.names[i] = b
+        end
+        ns.TextButton(chooser, "Nobody", 80, function() setAssigned("") end):SetPoint("BOTTOMRIGHT", -8, 5)
+        if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = "CrusaderRaidToolsAssigned" end
+    end
+    GameTooltip:Hide()
+    ns.UpdateRoster()
+    chooser.kind = kind
+    chooser:ClearAllPoints()
+    chooser:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+    chooser:Show()
+    drawChooser()
+end
+
 -- key: which button. open: gets the item ready, for the loot window.
 local function quickAward(kind, key, open)
     local m = assigned(kind)
@@ -95,11 +147,24 @@ local function quickAward(kind, key, open)
 end
 local function quickTooltip(b, kind)
     local m = assigned(kind)
-    if not m then return end
     GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    if not m then
+        local name = ns.set[QUICK[kind]]
+        GameTooltip:AddLine(kind == "BANK" and "Give to the banker" or "Give to the disenchanter")
+        GameTooltip:AddLine((name == "" and "Nobody is chosen yet." or name .. " is not in the group.") .. " Click to choose.", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+        return
+    end
     GameTooltip:AddLine((kind == "BANK" and "To the bank: " or "To be disenchanted: ") .. m.name)
     GameTooltip:AddLine((ns.set.lootConfirm == "all" and "Press twice. " or "Press once to give. ") .. "Does not count as a win.", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine("Right-click: choose somebody else.", 0.8, 0.8, 0.8)
     GameTooltip:Show()
+end
+local function quickClick(b, click, key, open)
+    if click == "RightButton" or not assigned(b.kind) then chooseAssigned(b.kind, b) else quickAward(b.kind, key, open) end
+end
+local function quickLabel(b, key, label)
+    b.text:SetText(quickSure(key) and "|cffffb34dSure?|r" or assigned(b.kind) and label or "|cff808080" .. label .. "|r")
 end
 
 ---------------------------------------------------------------- the loot window
@@ -237,11 +302,11 @@ local function drawLoot()
             row.bar:SetVertexColor(c.r, c.g, c.b, 1)
             local right = 0
             for _, b in ipairs(row.quick) do
-                local on = hand and not ns.Rolling() and not ns.PendingAward() and assigned(b.kind) ~= nil
+                local on = hand and not ns.Rolling() and not ns.PendingAward()
                 b:SetShown(on and true or false)
                 if on then
                     b:SetPoint("BOTTOMRIGHT", -3 - right, 3)
-                    b.text:SetText(quickSure(b.kind .. slot) and "|cffffb34dSure?|r" or b.label)
+                    quickLabel(b, b.kind .. slot, b.label)
                     right = right + 38
                 end
             end
@@ -288,11 +353,12 @@ local function createLoot()
         row.quick = {}
         for n, def in ipairs({ { "DE", "DE" }, { "BANK", "Bank" } }) do
             local b
-            b = ns.TextButton(row, def[2], 36, function()
+            b = ns.TextButton(row, def[2], 36, function(_, click)
                 local link = row.link
-                quickAward(b.kind, b.kind .. row.slot, function() return link and ns.OpenItem(link, copies(tonumber(link:match("item:(%d+)")))) end)
+                quickClick(b, click, b.kind .. row.slot, function() return link and ns.OpenItem(link, copies(tonumber(link:match("item:(%d+)")))) end)
             end)
             b.kind, b.label = def[1], def[2]
+            b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             b:SetHeight(15)
             b:HookScript("OnEnter", function() quickTooltip(b, b.kind) end)
             b:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -565,8 +631,8 @@ local function drawDist()
     dist.open.text:SetText(s.state == "done" and s.mode == "MS" and "Roll again" or #names > 0 and "Open roll" or "Roll")
     dist.seconds:SetText(ns.set.rollSeconds .. " s")
     for _, b in ipairs(dist.quick) do
-        b:SetShown(hands and not rolling and not pending and s.left > 0 and assigned(b.kind) ~= nil)
-        b.text:SetText(quickSure(b.kind) and "|cffffb34dSure?|r" or ns.WINS[b.kind])
+        b:SetShown(hands and not rolling and not pending and s.left > 0)
+        quickLabel(b, b.kind, ns.WINS[b.kind])
     end
     dist.main:SetShown(rolling and s.ms > 0)
     dist.off:SetShown(rolling and s.mode == "MS" and s.os > 0)
@@ -662,10 +728,11 @@ local function createDist()
         for i, c in ipairs(candidates(ns.Session())) do if c.name == name then offset = i - 1 end end
         drawDist()
     end)
-    dist.quick = { button("", 74, 242, function() quickAward("DE", "DE") end), button("", 50, 320, function() quickAward("BANK", "BANK") end) }
+    dist.quick = { button("", 74, 242, function(b, click) quickClick(b, click, b.kind) end), button("", 50, 320, function(b, click) quickClick(b, click, b.kind) end) }
     for i, kind in ipairs({ "DE", "BANK" }) do
         local b = dist.quick[i]
         b.kind = kind
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b:HookScript("OnEnter", function() quickTooltip(b, kind) end)
         b:HookScript("OnLeave", function() GameTooltip:Hide() end)
     end
@@ -753,6 +820,7 @@ local function createDist()
     end)
     dist:SetScript("OnHide", function()
         armed, quick = nil, nil
+        if chooser then chooser:Hide() end
         ns.CloseSession()
         drawLoot()
     end)

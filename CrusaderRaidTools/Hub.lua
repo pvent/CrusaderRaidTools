@@ -27,6 +27,7 @@ ns.ACTIONS = {
     { key = "reinvite", on = true, label = "Reinvite", short = "RE", tip = "Bring the saved group back", icon = "Interface\\Icons\\Spell_Holy_Resurrection", fn = function() ns.Reinvite() end },
     { key = "summon", label = "Summon", short = "SU", tip = "Warlock summon queue", more = "Group members type 123 in party or raid chat.", icon = "Interface\\Icons\\Spell_Shadow_Twilight", fn = function() ns.ShowSummon() end },
     { key = "loot", on = true, label = "Loot", short = "L", tip = "Loot history", icon = "Interface\\Icons\\INV_Misc_Bag_08", fn = function() ns.ShowLoot() end },
+    { key = "bags", label = "Bag rolls", short = "BR", tip = "Roll items from your bags", more = "For items that were looted already or given by mistake.", icon = "Interface\\Icons\\INV_Misc_Dice_01", fn = function() ns.ShowBagLoot() end },
     { key = "audit", on = true, label = "Audit", short = "A", tip = "Prep audit", icon = "Interface\\Icons\\INV_Chest_Plate06", fn = function() ns.ShowAudit() end },
     { key = "buffs", on = true, label = "My buffs", short = "B", tip = "Show or hide My buffs", icon = "Interface\\Icons\\Spell_Holy_WordFortitude", fn = function() ns.TogglePanel("buffs") end },
     { key = "check", label = "Raid check", short = "C", tip = "Food, flasks and buffs", icon = "Interface\\Icons\\INV_Misc_Food_15", fn = function() ns.ShowReadiness() end },

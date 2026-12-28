@@ -34,7 +34,7 @@ the log parser does not need it.
   the raid or whispered to each player. **Suggest** fills the standard jobs from the roles in the prep audit.
 - **One window** with a menu on the left: Audit, Check, Assign, Blessings, Marks, Loot, Rolls, Invites, Summon, Breaks and Options are pages of it.
 - **Quick bar:** a small bar on the screen for things you do often: import soft reserves or a roster, invite the guild, disband, reinvite,
-  loot history, audit and My buffs. Nine more can be added, such as a ready check or Summon. The first button, CRT, opens the window. The bar can
+  loot history, audit and My buffs. Ten more can be added, such as a ready check or Summon. The first button, CRT, opens the window. The bar can
   also be that one button, with the rest after a right-click. Which buttons show, their icon, text, letter and order are set in
   Options -> Menu & bars, as full text, a letter or icons. Disband and Invite ask once more. New users start with the one button.
 - **Bars:** `/crt bars`, or a Bars button you can add to the quick bar, turns the cooldowns, Mana, My buffs, the marks bar and the quick bar on or off, and sets where
@@ -90,6 +90,7 @@ the log parser does not need it.
 | `/crt pulled`, `/crt pulled raid` | Who pulled last, trash included, or post it |
 | `/crt loot` | Loot history and who gains most |
 | `/crt roll [item]`, `/crt roll 2x [item]` | Open an item for a roll, also one that is in your bags. Without an item: back to the running roll |
+| `/crt bags` | Items in your bags you can still give away, to roll them |
 | `/crt rolls` | Soft reserves and the items won this raid |
 | `/crt rolls reset`, `/crt rolls resume` | Count items won from zero, or continue the raid before |
 | `/crt disband`, `/crt reinvite` | Save and remove the party or raid (asks once more), bring it back |
@@ -193,6 +194,7 @@ Trades between two other players are not visible to addons, so change those by h
 
 1. **Soft reserves (optional).** On softres.it choose Addon Export, then Gargul, copy everything, paste it on the Rolls page and press **Read**.
    The CSV and raidres.top exports work too. Type the character name where it differs; it is remembered.
+   The list is grouped into **In group, no reserve**, **In group, reserved**, and **Not in group**; **Missing** posts those without a reserve to chat.
 2. As master looter, click an item in the loot window. The window next to it lists the group: reserves first, then who gains most.
 3. **Roll** (main 1-100, off-spec 1-99) or **Reserved roll**. If there are enough copies for all who reserved it, no roll is needed.
    Ties are rolled again by themselves.
@@ -204,9 +206,13 @@ Trades between two other players are not visible to addons, so change those by h
 - **Master loot by itself (off by default).** In Options -> Loot -> Handing out the raid leader can have it set when entering a raid instance,
   when targeting a raid boss, or both, for himself or a named player, with the lowest quality to hand out. On entering it happens once per
   raid, so changes by hand stay; targeting a boss turns it on every time it is off.
-- **Bank and disenchant.** Enter the characters in Options -> Loot -> Handing out. As master looter you then get **Bank** and **DE** on
-  every item in the loot window, and both buttons in the distribution window. Press twice to give it, no roll needed. The buttons only
-  show while that character is in the group, and these items never count as a win.
+- **Bank and disenchant.** As master looter you get **Bank** and **DE** on every item in the loot window, and both buttons in the
+  distribution window. The first click lets you choose the character from the group (grey: nobody chosen, or not here); a right-click changes it.
+  Then press twice to give the item, no roll needed. These items never count as a win. The names are also in Options -> Loot -> Handing out.
+- **Roll from bags.** For items that were looted before a roll, or given to you by mistake. **Roll from bags** on the Rolls page, `/crt bags`, or
+  Alt-click on an item in your bags (in a group; can be switched off in Options -> Loot -> Rolls). The list has rare and better items you can still
+  give away, with the trade time left and who won them. Click one, press Roll as usual, then **Record** the winner and trade the item.
+  Rolling a wrongly recorded item again corrects its history entry.
 - **Won this raid** is always shown. Whether fewer wins go first is a choice for main spec and off-spec separately, both off at first.
 - **Gain** is the change in gear score with the item. For an off-spec roll it compares with the off-spec gear seen on that player in the last
   45 days. If none was seen, it shows how close the item comes to the best of its kind, which says nothing about what they have now.

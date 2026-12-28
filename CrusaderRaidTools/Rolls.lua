@@ -281,6 +281,7 @@ function ns.StartRoll(mode, seconds)
     seconds = seconds or ns.set.rollSeconds
     local fresh = newSession(S.link, S.count)
     fresh.left, fresh.mode, fresh.compared = S.left, mode, S.compared
+    fresh.used = S.used -- copies given before this roll
     S, kept[S.id] = fresh, nil
     ns.UpdateRoster()
     readWins()
@@ -569,6 +570,7 @@ ns.OnMessage("L", function(m, rest)
         local link = linkOf(f[6])
         if not link or not ns.WINS[f[3]] then return end
         local a = { id = tonumber(link:match("item:(%d+)")), link = link, who = f[2], win = f[3], roll = tonumber(f[4]), rolls = f[5] ~= "" and f[5] or nil, by = m.name }
+        a.session = S and S.id == a.id and S or nil
         if f[1] == "R" then ns.RecordAward(a, m.name) else ns.ExpectAward(a, true) end
         if S and S.id == a.id and S.state == "done" then
             S.left = S.left - 1
