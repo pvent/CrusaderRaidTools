@@ -188,7 +188,7 @@ Trades between two other players are not visible to addons, so change those by h
 4. Press **Give** twice (once, if "Ask for a second click" is changed in Options -> Loot -> Handing out). Click the type first if it should be another one. If the item is not in the open loot window the button says
    **Record**: it only writes the new owner into the history, and you trade the item yourself.
 
-- **Quick loot (on by default).** Picks up everything that does not need to be handed out as fast as possible and skips showing the loot window when nothing is left to assign. It works whether the game's own Auto Loot is on or off. Hold the game's auto-loot key (Shift) to open the window anyway, or switch it off in Options -> Loot -> Window & history.
+- **Quick loot (on by default).** Picks up everything that does not need to be handed out as fast as possible and skips showing the loot window when nothing is left to assign. It follows the game's Auto Loot setting. Hold the game's auto-loot key (Shift) or switch quick loot off in Options -> Loot -> Window & history to see the loot window fade in.
 - **Look.** Options -> Loot -> Look sets size, font, background, rows and where the loot window opens, with a preview.
 - **Master loot by itself (off by default).** In Options -> Loot -> Handing out the raid leader can have it set when entering a raid instance,
   when targeting a raid boss, or both, for himself or a named player, with the lowest quality to hand out. On entering it happens once per

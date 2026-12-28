@@ -318,6 +318,11 @@ local function createLoot()
     loot.page = ns.TextButton(loot, "Loot history", 90, function() ns.ShowLoot() end)
     loot.page:SetPoint("BOTTOMRIGHT", -4, 4)
     loot:SetScript("OnHide", function() if preview then preview = nil else CloseLoot() end end)
+    loot:SetScript("OnUpdate", function(self, dt)
+        if not self.fade then return end
+        self.fade = self.fade + dt / 0.14
+        if self.fade >= 1 then self:SetAlpha(1) self.fade = nil else self:SetAlpha(self.fade) end
+    end)
     if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = "CrusaderRaidToolsLootFrame" end
 end
 
@@ -343,6 +348,11 @@ end)
 
 local lootOpen, lootToken, lastQuick = false, 0, 0
 
+local function autoLootOn(flag)
+    if flag ~= nil then return flag and true or false end
+    return (GetCVar("autoLootDefault") == "1") ~= (IsModifiedClick("AUTOLOOTTOGGLE") and true or false)
+end
+
 local function hasManualLoot()
     for slot = 1, GetNumLootItems() do
         if handedOut(slot) then return true end
@@ -351,9 +361,9 @@ local function hasManualLoot()
 end
 
 -- Picks up everything that does not need to be handed out; returns true if nothing needs the window.
--- Works whatever the Auto Loot setting of the game is; its key (Shift) shows the window instead.
-local function quickLoot()
-    if not ns.set.lootQuick or IsModifiedClick("AUTOLOOTTOGGLE") then return false end
+-- Follows the game's Auto Loot setting and its toggle key.
+local function quickLoot(flag)
+    if not ns.set.lootQuick or not autoLootOn(flag) then return false end
     local count = GetNumLootItems()
     if count == 0 then return true end
     local manual = hasManualLoot()
@@ -381,6 +391,8 @@ local function showLoot()
         ns.RestorePosition(loot, "CrusaderRaidToolsLootFrame", "TOPLEFT", 60, -160)
     end
     loot.title:SetText(UnitExists("target") and UnitIsDead("target") and UnitName("target") or "Loot")
+    loot:SetAlpha(0)
+    loot.fade = 0
     loot:Show()
     drawLoot()
 end
@@ -393,18 +405,20 @@ function ns.PreviewLoot()
     preview = true
     ns.RestorePosition(loot, "CrusaderRaidToolsLootFrame", "TOPLEFT", 60, -160)
     loot.title:SetText("Loot, preview")
+    loot:SetAlpha(1)
+    loot.fade = nil
     loot:Show()
     drawLoot()
 end
 
-ns.On("LOOT_READY", function()
-    if GetNumLootItems() > 0 then quickLoot() end
+ns.On("LOOT_READY", function(autoLoot)
+    if GetNumLootItems() > 0 then quickLoot(autoLoot) end
 end)
 
-ns.On("LOOT_OPENED", function()
+ns.On("LOOT_OPENED", function(autoLoot)
     if GetNumLootItems() == 0 then CloseLoot() return end
     lootOpen, lootToken = true, lootToken + 1
-    if quickLoot() then
+    if quickLoot(autoLoot) then
         if not ns.set.lootWindow and LootFrame and LootFrame:IsShown() then LootFrame:Hide() end
         local token = lootToken
         C_Timer.After(0.35, function()
