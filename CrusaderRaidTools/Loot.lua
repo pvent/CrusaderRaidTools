@@ -715,7 +715,15 @@ end
 function ns.RefreshLoot()
     if not win or not win:IsShown() then return end
     shown = filtered()
-    offset = math.max(0, math.min(offset, #shown - ROWS))
+    local last = math.max(0, #shown - ROWS)
+    offset = math.max(0, math.min(offset, last))
+    if win.scroll then
+        win.scroll:SetShown(last > 0)
+        win.filling = true
+        win.scroll:SetMinMaxValues(0, math.max(1, last))
+        win.scroll:SetValue(offset)
+        win.filling = false
+    end
     for i, row in ipairs(rows) do
         local e = shown[i + offset]
         row.entry = e
@@ -769,11 +777,11 @@ local function rowTooltip(row)
     GameTooltip:Show()
 end
 
-local COLUMNS = { { "date", "Date", 2, 86 }, { "item", "Item", 92, 200 }, { "who", "Player", 296, 82 }, { "how", "Won with", 382, 90 }, { "boss", "Last boss", 476, 134 } }
+local COLUMNS = { { "date", "Date", 2, 86 }, { "item", "Item", 92, 200 }, { "who", "Player", 296, 82 }, { "how", "Won with", 382, 90 }, { "boss", "Last boss", 476, 118 } }
 
 local function newRow(i)
     local row = CreateFrame("Button", nil, win)
-    row:SetSize(WIDTH - 20, ROW_H)
+    row:SetSize(WIDTH - 36, ROW_H)
     row:SetPoint("TOPLEFT", 10, -112 - (i - 1) * ROW_H)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local bg = ns.Fill(row, "BACKGROUND", 1, 1, 1, i % 2 == 0 and 0.04 or 0)
@@ -830,6 +838,25 @@ local function create()
     win.tonight:SetWordWrap(true)
     for _, col in ipairs(COLUMNS) do label(col[2], 10 + col[3], -96, 10) end
     for i = 1, ROWS do rows[i] = newRow(i) end
+    local sb = CreateFrame("Slider", nil, win)
+    win.scroll = sb
+    sb:SetOrientation("VERTICAL")
+    sb:SetSize(12, ROWS * ROW_H)
+    sb:SetPoint("TOPLEFT", WIDTH - 22, -112)
+    sb:EnableMouse(true)
+    ns.Fill(sb, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    sb:GetThumbTexture():SetSize(12, 48)
+    sb:GetThumbTexture():SetVertexColor(0.31, 0.76, 0.97, 1)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValueStep(1)
+    sb:SetObeyStepOnDrag(true)
+    sb:SetScript("OnValueChanged", function(_, value)
+        value = math.floor(value + 0.5)
+        if win.filling or value == offset then return end
+        offset = value
+        ns.RefreshLoot()
+    end)
     win.empty = label("", 12, -116)
 
     local line = ns.Fill(win, "ARTWORK", 0.2, 0.23, 0.28, 1)
