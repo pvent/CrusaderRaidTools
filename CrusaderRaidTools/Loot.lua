@@ -464,11 +464,32 @@ function ns.ExpectAward(a, theirs)
     end)
 end
 
+-- An item given by mistake and rolled again: its entry already has a type, but the holder still has it. used: entries
+-- of this session, so a second copy gets an entry of its own.
+local function again(id, holder, used)
+    for i = #ns.db.loot, 1, -1 do
+        local e = ns.db.loot[i]
+        if ns.Now() - e.t > 12 * 3600 then return end
+        if e.id == id and not e.traded and not used[e] and (e.who == holder or e.first == holder) then return e end
+    end
+end
+
 -- For items that were looted before the roll: the entry of whoever holds it gets the new owner.
 function ns.RecordAward(a, holder)
     if not ns.set.lootLog then return end
-    local e = newest(a.id, holder, 12 * 3600, true) or newest(a.id, a.who, 12 * 3600, true)
-    if not e then save(a.link, a.who, a) return end
+    local used = {}
+    if a.session then
+        a.session.used = a.session.used or used
+        used = a.session.used
+    end
+    local e = newest(a.id, holder, 12 * 3600, true) or newest(a.id, a.who, 12 * 3600, true) or again(a.id, holder, used)
+    if not e then
+        e = save(a.link, a.who, a)
+        if a.mode == "take" and a.who ~= holder then e.first = holder end
+        used[e] = true
+        return
+    end
+    used[e] = true
     if e.who ~= a.who then
         local m = ns.FindMember(a.who)
         e.first, e.who, e.class = e.first or e.who, a.who, m and m.class
@@ -510,11 +531,16 @@ ns.On("CHAT_MSG_LOOT", function(msg)
         if award.onLooted then award.onLooted() end
     else
         local inside, kind = IsInInstance()
-        if not inside or kind ~= "raid" or not QUALITY[link:match("|c%x%x(%x+)"):lower()] or not isGear(id) then return end
+        local reserved = ns.IsReserved and ns.IsReserved(id)
+        if not inside or kind ~= "raid" or (not reserved and (not QUALITY[link:match("|c%x%x(%x+)"):lower()] or not isGear(id))) then return end
         local e = newest(id, who, 60)
         if e and e.unseen then e.unseen = nil return end -- already saved from the award
     end
     save(link, who, award)
+    if award or who == ns.ShortName(UnitName("player")) or not ns.IsMasterLooter() then return end
+    local here = ns.ReserversHere(id)
+    for _, r in ipairs(here) do if r.name == who then return end end
+    if #here > 0 then ns.Say(string.format("%s picked up %s, which others reserved. Loot history -> Reroll decides who gets it.", who, link)) end
 end)
 
 -- Items you trade away: the entry follows, with the roll if the other player rolled for it.
@@ -689,7 +715,15 @@ end
 function ns.RefreshLoot()
     if not win or not win:IsShown() then return end
     shown = filtered()
-    offset = math.max(0, math.min(offset, #shown - ROWS))
+    local last = math.max(0, #shown - ROWS)
+    offset = math.max(0, math.min(offset, last))
+    if win.scroll then
+        win.scroll:SetShown(last > 0)
+        win.filling = true
+        win.scroll:SetMinMaxValues(0, math.max(1, last))
+        win.scroll:SetValue(offset)
+        win.filling = false
+    end
     for i, row in ipairs(rows) do
         local e = shown[i + offset]
         row.entry = e
@@ -743,11 +777,11 @@ local function rowTooltip(row)
     GameTooltip:Show()
 end
 
-local COLUMNS = { { "date", "Date", 2, 86 }, { "item", "Item", 92, 236 }, { "who", "Player", 332, 86 }, { "how", "Won with", 422, 94 }, { "boss", "Last boss", 520, 138 } }
+local COLUMNS = { { "date", "Date", 2, 86 }, { "item", "Item", 92, 200 }, { "who", "Player", 296, 82 }, { "how", "Won with", 382, 90 }, { "boss", "Last boss", 476, 118 } }
 
 local function newRow(i)
     local row = CreateFrame("Button", nil, win)
-    row:SetSize(WIDTH - 20, ROW_H)
+    row:SetSize(WIDTH - 36, ROW_H)
     row:SetPoint("TOPLEFT", 10, -112 - (i - 1) * ROW_H)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local bg = ns.Fill(row, "BACKGROUND", 1, 1, 1, i % 2 == 0 and 0.04 or 0)
@@ -762,6 +796,9 @@ local function newRow(i)
     local change = ns.TextButton(row, "Change", 52, function(b) if row.entry then ns.EditOwner(row.entry, b) end end)
     change:SetHeight(ROW_H - 2)
     change:SetPoint("RIGHT", -1, 0)
+    local again = ns.TextButton(row, "Reroll", 50, function() if row.entry then ns.RerollEntry(row.entry) end end)
+    again:SetHeight(ROW_H - 2)
+    again:SetPoint("RIGHT", -56, 0)
     row:SetScript("OnClick", rowClick)
     row:SetScript("OnEnter", rowTooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -779,11 +816,11 @@ end
 local function create()
     win = ns.Window("CrusaderRaidToolsLoot", "Loot history", WIDTH, BEST_TOP + 34 + BEST_ROWS * BEST_H + 26)
     label("Filter", 12, -39)
-    win.filter = ns.EditBox(win, 200)
+    win.filter = ns.EditBox(win, 150)
     win.filter:SetPoint("TOPLEFT", 50, -35)
     win.filter:SetScript("OnTextChanged", function() offset = 0 ns.RefreshLoot() end)
     win.filter:SetScript("OnEnterPressed", function() win.filter:ClearFocus() end)
-    win.count = label("", 262, -39)
+    win.count = label("", 206, -39)
     ns.TextButton(win, "Post last boss", 110, postBoss):SetPoint("TOPRIGHT", -10, -35)
     local nightOnly
     nightOnly = ns.TextButton(win, "All raids", 80, function()
@@ -793,6 +830,7 @@ local function create()
     end)
     nightOnly:SetPoint("TOPRIGHT", -124, -35)
     ns.TextButton(win, "Rolls page", 80, function() ns.ShowReserves() end):SetPoint("TOPRIGHT", -208, -35)
+    ns.TextButton(win, "Roll from bags", 96, function() ns.ShowBagLoot() end):SetPoint("TOPRIGHT", -292, -35)
     win.tonight = ns.Text(win, 11)
     win.tonight:SetPoint("TOPLEFT", 12, -62)
     win.tonight:SetSize(WIDTH - 24, 28)
@@ -800,6 +838,25 @@ local function create()
     win.tonight:SetWordWrap(true)
     for _, col in ipairs(COLUMNS) do label(col[2], 10 + col[3], -96, 10) end
     for i = 1, ROWS do rows[i] = newRow(i) end
+    local sb = CreateFrame("Slider", nil, win)
+    win.scroll = sb
+    sb:SetOrientation("VERTICAL")
+    sb:SetSize(12, ROWS * ROW_H)
+    sb:SetPoint("TOPLEFT", WIDTH - 22, -112)
+    sb:EnableMouse(true)
+    ns.Fill(sb, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    sb:GetThumbTexture():SetSize(12, 48)
+    sb:GetThumbTexture():SetVertexColor(0.31, 0.76, 0.97, 1)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValueStep(1)
+    sb:SetObeyStepOnDrag(true)
+    sb:SetScript("OnValueChanged", function(_, value)
+        value = math.floor(value + 0.5)
+        if win.filling or value == offset then return end
+        offset = value
+        ns.RefreshLoot()
+    end)
     win.empty = label("", 12, -116)
 
     local line = ns.Fill(win, "ARTWORK", 0.2, 0.23, 0.28, 1)

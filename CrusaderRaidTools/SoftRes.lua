@@ -262,51 +262,114 @@ function ns.Reserves(id)
 end
 -- The note of a hard reserve ("" without one), nil if it is none.
 function ns.HardReserve(id) return ns.db.reserves.hard and ns.db.reserves.hard[id] end
+function ns.IsReserved(id) return id ~= nil and (#ns.Reserves(id) > 0 or ns.HardReserve(id) ~= nil) end
 function ns.ReservesChanged() index = nil end
 ns.On("GROUP_ROSTER_UPDATE", ns.ReservesChanged) -- the spelling of a name can become known
 
 ---------------------------------------------------------------- the Rolls page
 
-local ROWS, ROW_H, WIDTH = 15, 19, 600
+local ROWS, ROW_H, WIDTH = 18, 19, 600
 local win, rows, offset = nil, {}, 0
 
 local START = "Paste the softres.it export here (Addon Export, Gargul) and press Read. CSV and raidres.top exports work too."
 
+-- Group members without a reserve, or nil while no reserves are loaded.
 local function missing()
+    local list = ns.db.reserves.players
+    if not list or #list == 0 then return end
     local has, out = {}, {}
-    for _, p in ipairs(ns.db.reserves.players or {}) do has[ns.ReserveName(p)] = true end
-    for _, m in ipairs(ns.roster) do if not has[m.name] then out[#out + 1] = m.name end end
+    for _, p in ipairs(list) do has[ns.ReserveName(p)] = true end
+    for _, m in ipairs(ns.roster) do if not has[m.name] then out[#out + 1] = m end end
+    table.sort(out, function(a, b) return a.name < b.name end)
     return out
+end
+
+local function postMissing()
+    local list = missing()
+    if not list then ns.Say("No reserves loaded.") return end
+    if #list == 0 then ns.Say("Everybody here has a reserve.") return end
+    local names = {}
+    for i, m in ipairs(list) do names[i] = m.name end
+    ns.Chat(ns.ChatLines("No soft reserve yet", names))
+end
+
+local function buildList(list)
+    local entries, hereList, awayList = {}, {}, {}
+    for _, p in ipairs(list) do
+        if ns.FindMember(ns.ReserveName(p)) then hereList[#hereList + 1] = p else awayList[#awayList + 1] = p end
+    end
+    table.sort(hereList, function(a, b) return ns.ReserveName(a) < ns.ReserveName(b) end)
+    table.sort(awayList, function(a, b) return ns.ReserveName(a) < ns.ReserveName(b) end)
+    local miss = missing() or {}
+    if #miss > 0 then
+        entries[#entries + 1] = { head = "In group, no reserve (" .. #miss .. ")", r = 0.95, g = 0.72, b = 0.3 }
+        for _, m in ipairs(miss) do entries[#entries + 1] = { miss = m } end
+    end
+    if #hereList > 0 then
+        entries[#entries + 1] = { head = "In group, reserved (" .. #hereList .. ")", r = 0.4, g = 0.85, b = 0.45 }
+        for _, p in ipairs(hereList) do entries[#entries + 1] = { p = p, here = true } end
+    end
+    if #awayList > 0 then
+        entries[#entries + 1] = { head = "Not in group (" .. #awayList .. ")", r = 0.95, g = 0.45, b = 0.45 }
+        for _, p in ipairs(awayList) do entries[#entries + 1] = { p = p, here = false } end
+    end
+    return entries, #miss, #hereList, #awayList
 end
 
 function ns.RefreshReserves()
     if not win or not win:IsShown() then return end
     local res = ns.db.reserves
     local list = res.players or {}
-    offset = math.max(0, math.min(offset, #list - ROWS))
-    local unknown = 0
-    for _, p in ipairs(list) do if not ns.FindMember(ns.ReserveName(p)) then unknown = unknown + 1 end end
+    local entries, nMiss, nHere, nAway = buildList(list)
+    local last = math.max(0, #entries - ROWS)
+    offset = math.max(0, math.min(offset, last))
+    if win.scroll then
+        win.scroll:SetShown(last > 0)
+        win.filling = true
+        win.scroll:SetMinMaxValues(0, math.max(1, last))
+        win.scroll:SetValue(offset)
+        win.filling = false
+    end
     for i, row in ipairs(rows) do
-        local p = list[i + offset]
-        row.p = p
-        row:SetShown(p ~= nil)
-        if p then
-            local here = ns.FindMember(ns.ReserveName(p)) ~= nil
+        local e = entries[i + offset]
+        row.p = e and e.p or nil
+        row:SetShown(e ~= nil)
+        if e and e.head then
+            row.bg:SetVertexColor(0.14, 0.17, 0.22, 1)
+            row.raw:SetWidth(WIDTH - 46)
+            row.raw:SetText(e.head)
+            row.raw:SetTextColor(e.r, e.g, e.b)
+            row.char:Hide()
+            row.items:SetText("")
+        elseif e and e.miss then
+            local c = RAID_CLASS_COLORS[e.miss.class or ""]
+            row.bg:SetVertexColor(0.1, 0.12, 0.15, 1)
+            row.raw:SetWidth(118)
+            row.raw:SetText(e.miss.name)
+            if c then row.raw:SetTextColor(c.r, c.g, c.b) else row.raw:SetTextColor(0.85, 0.88, 0.92) end
+            row.char:Hide()
+            row.items:SetText("|cffffb34dNo soft reserve|r")
+        elseif e and e.p then
+            local p = e.p
             local c = RAID_CLASS_COLORS[p.class or ""]
             local names = {}
             for n, id in ipairs(p.items) do names[n] = ns.ItemName(id) end
+            row.bg:SetVertexColor(0.1, 0.12, 0.15, 1)
+            row.raw:SetWidth(118)
             row.raw:SetText(p.raw)
             if c then row.raw:SetTextColor(c.r, c.g, c.b) else row.raw:SetTextColor(0.85, 0.88, 0.92) end
+            row.char:Show()
             if not row.char:HasFocus() then row.char:SetText(ns.ReserveName(p)) end
-            row.char:SetTextColor(here and 0.4 or 0.95, here and 0.85 or 0.45, 0.45)
+            row.char:SetTextColor(e.here and 0.4 or 0.95, e.here and 0.85 or 0.45, 0.45)
             row.items:SetText(table.concat(names, ", "))
         end
     end
+    win.postMissing:SetShown(nMiss > 0)
     win.raid:SetText(ns.NightText())
     local hard = 0
     for _ in pairs(res.hard or {}) do hard = hard + 1 end
-    win.total:SetText(#list == 0 and hard == 0 and "No reserves loaded." or string.format("%d players from %s, read %s. %d not in the group (red)%s.%s",
-        #list, res.from or "?", date("%d %b %H:%M", res.t), unknown, hard > 0 and ", " .. hard .. " hard reserves" or "", #list > ROWS and " Scroll for more." or ""))
+    win.total:SetText(#list == 0 and hard == 0 and "No reserves loaded." or string.format("%d from %s (%s): %d in group, %d not in group, %d missing%s.%s",
+        #list, res.from or "?", date("%d %b %H:%M", res.t), nHere, nAway, nMiss, hard > 0 and ", " .. hard .. " hard" or "", #entries > ROWS and " Scroll." or ""))
 end
 
 local function read()
@@ -323,9 +386,10 @@ end
 
 local function newRow(i)
     local row = CreateFrame("Button", nil, win)
-    row:SetSize(WIDTH - 20, ROW_H - 1)
+    row:SetSize(WIDTH - 36, ROW_H - 1)
     row:SetPoint("TOPLEFT", 10, -186 - (i - 1) * ROW_H)
-    ns.Fill(row, "BACKGROUND", 0.1, 0.12, 0.15, 1):SetAllPoints()
+    row.bg = ns.Fill(row, "BACKGROUND", 0.1, 0.12, 0.15, 1)
+    row.bg:SetAllPoints()
     row.raw = ns.Text(row, 12)
     row.raw:SetPoint("LEFT", 5, 0)
     row.raw:SetWidth(118)
@@ -333,7 +397,7 @@ local function newRow(i)
     row.char:SetPoint("LEFT", 126, 0)
     row.items = ns.Text(row, 11)
     row.items:SetPoint("LEFT", 254, 0)
-    row.items:SetWidth(WIDTH - 280)
+    row.items:SetWidth(WIDTH - 296)
     row.char:SetScript("OnEnterPressed", function() row.char:ClearFocus() end)
     row.char:SetScript("OnEditFocusLost", function()
         if not row.p then return end
@@ -374,6 +438,7 @@ local function create()
     ns.TextButton(win, "Loot options", 90, function() ns.OpenOptions("loot") end):SetPoint("TOPRIGHT", -10, -48)
 
     title("Soft reserves", -80)
+    ns.TextButton(win, "Roll from bags", 100, function() ns.ShowBagLoot() end):SetPoint("TOPRIGHT", -10, -73)
     win.hint = ns.Text(win, 11)
     win.hint:SetPoint("TOPLEFT", 10, -97)
     win.hint:SetSize(WIDTH - 20, 26)
@@ -400,11 +465,9 @@ local function create()
         ns.RefreshReserves()
         ns.RefreshRolls()
     end):SetPoint("TOPRIGHT", -80, -128)
-    ns.TextButton(win, "Missing", 64, function()
-        if not ns.db.reserves.players then ns.Say("No reserves loaded.") return end
-        local names = missing()
-        if #names == 0 then ns.Say("Everybody here has a reserve.") else ns.Chat(ns.ChatLines("No soft reserve yet", names)) end
-    end):SetPoint("TOPRIGHT", -10, -128)
+    win.postMissing = ns.TextButton(win, "Missing", 64, postMissing)
+    win.postMissing:SetPoint("TOPRIGHT", -10, -128)
+    win.postMissing:Hide()
     for i, text in ipairs({ "Name on the site", "Character", "Reserved" }) do
         local fs = ns.Text(win, 10)
         fs:SetPoint("TOPLEFT", ({ 15, 141, 264 })[i], -172)
@@ -412,6 +475,26 @@ local function create()
         fs:SetText(text)
     end
     for i = 1, ROWS do newRow(i) end
+    local sb = CreateFrame("Slider", nil, win)
+    win.scroll = sb
+    sb:SetOrientation("VERTICAL")
+    sb:SetSize(12, ROWS * ROW_H)
+    sb:SetPoint("TOPLEFT", WIDTH - 22, -186)
+    sb:EnableMouse(true)
+    ns.Fill(sb, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    sb:GetThumbTexture():SetSize(12, 48)
+    sb:GetThumbTexture():SetVertexColor(0.31, 0.76, 0.97, 1)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValueStep(1)
+    sb:SetObeyStepOnDrag(true)
+    sb:SetScript("OnValueChanged", function(_, value)
+        value = math.floor(value + 0.5)
+        if win.filling or value == offset then return end
+        for _, row in ipairs(rows) do row.char:ClearFocus() end
+        offset = value
+        ns.RefreshReserves()
+    end)
     win.total = ns.Text(win, 11)
     win.total:SetPoint("BOTTOMLEFT", 10, 10)
     win.total:SetTextColor(0.6, 0.66, 0.72)

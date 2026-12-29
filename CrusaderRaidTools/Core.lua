@@ -265,6 +265,54 @@ function ns.Duration(guid, sp)
     return sp.cd - (k and k.mods and k.mods[sp.key] or 0)
 end
 
+-- Ranks of the talents that improve a buff, told to the group: "I~sender~player;fort=2,spirit=0".
+local function improveText(k)
+    local out = {}
+    for key, rank in pairs(k and k.improve or {}) do out[#out + 1] = key .. "=" .. rank end
+    table.sort(out)
+    return table.concat(out, ",")
+end
+local function sendImprove(guid)
+    local text = improveText(ns.db.known[guid])
+    if text ~= "" then ns.Send("I~" .. UnitGUID("player") .. "~" .. guid .. ";" .. text) end
+end
+ns.OnMessage("I", function(m, rest)
+    local guid, text = rest:match("^([^;]+);([%l%d=,]+)$")
+    local subject = guid and ns.byGuid[guid]
+    if not subject or subject.isPlayer then return end
+    local k = known(guid)
+    if guid ~= m.guid and k.improveOwn then return end -- the player himself knows better
+    k.improve, k.improveOwn = {}, guid == m.guid or nil
+    for key, rank in text:gmatch("(%l+)=(%d)") do
+        local t = ns.BUFF_TALENTS[key]
+        if t and t.class == subject.class then k.improve[key] = math.min(tonumber(rank), t.max) end
+    end
+end)
+
+local improves = {} -- [class] = has such a talent
+for _, t in pairs(ns.BUFF_TALENTS) do improves[t.class] = true end
+local function improveUnknown(m)
+    local k = ns.db.known[m.guid]
+    return improves[m.class] and not (k and k.improve) or false
+end
+
+-- Rank of the improving talent, nil if not known. Always nil for buffs without such a talent.
+function ns.BuffRank(guid, key)
+    local k = ns.BUFF_TALENTS[key] and ns.db.known[guid]
+    return k and k.improve and k.improve[key] or nil
+end
+
+-- Who in the group casts the strongest version: roster entry, rank. Nil when nobody's talents are known.
+function ns.BestBuffer(key)
+    local t, best, high = ns.BUFF_TALENTS[key], nil, nil
+    for _, m in ipairs(t and ns.roster or {}) do
+        local rank = m.class == t.class and m.online and ns.BuffRank(m.guid, key)
+        if rank and key == "spirit" and not ns.Has(m, ns.SPIRIT_PROBE) then rank = nil end
+        if rank and (not high or rank > high or rank == high and m.isPlayer) then best, high = m, rank end
+    end
+    return best, high
+end
+
 -- Reads the player's own talents, or those of the last inspected unit.
 local function readTalents(guid, class, inspect)
     local ranks, seen, total, points = {}, {}, 0, {}
@@ -313,6 +361,13 @@ local function readTalents(guid, class, inspect)
         end
     end
     k.talentsAt, k.points = ns.Now(), points
+    local before = improveText(k)
+    k.improve = {}
+    for key, t in pairs(ns.BUFF_TALENTS) do
+        local rank, present = rankOf(t)
+        if t.class == class and present then k.improve[key] = rank end
+    end
+    if improveText(k) ~= before and ns.byGuid[guid] then sendImprove(guid) end
     return true
 end
 
@@ -418,8 +473,9 @@ local function inspectNext()
         local gear = ns.db.gear[m.guid]
         local fresh = k and k.talentsAt and ns.Now() - k.talentsAt < INSPECT_REFRESH and gear and ns.Now() - gear.t < INSPECT_REFRESH
             and gear.miss and not gear.open -- some slots gave no answer yet
-        if wanted[m.guid] then fresh = false end
-        if not m.isPlayer and not fresh and not ns.OwnGear(m.guid) and m.online and now >= (retryAt[m.guid] or 0)
+        local talents = improveUnknown(m) -- also with an older version of this addon, which does not tell them
+        if wanted[m.guid] or talents then fresh = false end
+        if not m.isPlayer and not fresh and (talents or not ns.OwnGear(m.guid)) and m.online and now >= (retryAt[m.guid] or 0)
             and (wanted[m.guid] or not leaveToLogTracker(m.guid)) and UnitIsVisible(m.unit) and CheckInteractDistance(m.unit, 1) and CanInspect(m.unit)
             and (not best or lastTry(m.guid) < lastTry(best.guid)) then
             best = m
@@ -525,6 +581,7 @@ local function sendOwnState()
             if has ~= nil then parts[#parts + 1] = sp.key .. (has and "1" or "0") end
         end
     end
+    sendImprove(me)
     if #parts > 0 then send("K~" .. me .. "~" .. table.concat(parts, ",")) end
     for _, sp in ipairs(ns.SPELLS) do
         if sp.class == m.class and ns.Has(m, sp) then

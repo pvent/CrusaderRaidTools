@@ -211,7 +211,15 @@ end
 ---------------------------------------------------------------- window
 
 local function draw()
-    offset = math.max(0, math.min(offset, #results - ROWS))
+    local last = math.max(0, #results - ROWS)
+    offset = math.max(0, math.min(offset, last))
+    if win.scroll then
+        win.scroll:SetShown(last > 0)
+        win.filling = true
+        win.scroll:SetMinMaxValues(0, math.max(1, last))
+        win.scroll:SetValue(offset)
+        win.filling = false
+    end
     for i = 1, ROWS do
         rows[i] = rows[i] or newRow(i)
         local r = results[i + offset]
@@ -361,6 +369,25 @@ local function create()
     win.postFull = ns.TextButton(win, "Post full", 74, function(b) A.Post(b, "full", function() return A.GroupLines(results, "full") end, "Post full", true) end)
     win.postFull:SetPoint("LEFT", win.postWeak, "RIGHT", 6, 0)
     ns.TextButton(win, "Whisper to each", 106, function() A.WhisperAll(results) end):SetPoint("LEFT", win.postFull, "RIGHT", 6, 0)
+    local sb = CreateFrame("Slider", nil, win)
+    win.scroll = sb
+    sb:SetOrientation("VERTICAL")
+    sb:SetSize(12, ROWS * ROW_H)
+    sb:SetPoint("TOPLEFT", WIDTH - 14, -96)
+    sb:EnableMouse(true)
+    ns.Fill(sb, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    sb:GetThumbTexture():SetSize(12, 48)
+    sb:GetThumbTexture():SetVertexColor(0.31, 0.76, 0.97, 1)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValueStep(1)
+    sb:SetObeyStepOnDrag(true)
+    sb:SetScript("OnValueChanged", function(_, value)
+        value = math.floor(value + 0.5)
+        if win.filling or value == offset then return end
+        offset = value
+        draw()
+    end)
     win:EnableMouseWheel(true)
     win:SetScript("OnMouseWheel", function(_, delta)
         offset = offset - delta * 3

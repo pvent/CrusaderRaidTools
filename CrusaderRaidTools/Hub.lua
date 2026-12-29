@@ -23,10 +23,11 @@ ns.ACTIONS = {
     { key = "reserves", on = true, label = "Soft res", short = "SR", tip = "Import soft reserves", icon = "Interface\\Icons\\INV_Scroll_03", fn = function() ns.ShowReserves() end },
     { key = "import", on = true, label = "Roster", short = "RI", tip = "Import a roster and invite it", icon = "Interface\\Icons\\INV_Letter_15", fn = function() ns.ShowImport() end },
     { key = "invite", on = true, label = "Invite", short = "I", tip = "Invite the guild", more = "Asks once more. The rank is set in Options, Group.", icon = "Interface\\Icons\\INV_Misc_Horn_01", fn = function() ns.InviteGuild() end },
-    { key = "disband", on = true, label = "Disband", short = "D", tip = "Save the raid and remove everyone", more = "Asks once more.", icon = "Interface\\Icons\\Ability_Rogue_FeignDeath", fn = function() ns.Disband() end },
-    { key = "reinvite", on = true, label = "Reinvite", short = "RE", tip = "Bring the saved raid back", icon = "Interface\\Icons\\Spell_Holy_Resurrection", fn = function() ns.Reinvite() end },
+    { key = "disband", on = true, label = "Disband", short = "D", tip = "Disband group (kick everyone)", more = "Saves the party or raid for Reinvite. Click twice to confirm.", icon = "Interface\\Icons\\Ability_Rogue_FeignDeath", fn = function() ns.Disband() end },
+    { key = "reinvite", on = true, label = "Reinvite", short = "RE", tip = "Bring the saved group back", icon = "Interface\\Icons\\Spell_Holy_Resurrection", fn = function() ns.Reinvite() end },
     { key = "summon", label = "Summon", short = "SU", tip = "Warlock summon queue", more = "Group members type 123 in party or raid chat.", icon = "Interface\\Icons\\Spell_Shadow_Twilight", fn = function() ns.ShowSummon() end },
     { key = "loot", on = true, label = "Loot", short = "L", tip = "Loot history", icon = "Interface\\Icons\\INV_Misc_Bag_08", fn = function() ns.ShowLoot() end },
+    { key = "bags", label = "Bag rolls", short = "BR", tip = "Roll items from your bags", more = "For items that were looted already or given by mistake.", icon = "Interface\\Icons\\INV_Misc_Dice_01", fn = function() ns.ShowBagLoot() end },
     { key = "audit", on = true, label = "Audit", short = "A", tip = "Prep audit", icon = "Interface\\Icons\\INV_Chest_Plate06", fn = function() ns.ShowAudit() end },
     { key = "buffs", on = true, label = "My buffs", short = "B", tip = "Show or hide My buffs", icon = "Interface\\Icons\\Spell_Holy_WordFortitude", fn = function() ns.TogglePanel("buffs") end },
     { key = "check", label = "Raid check", short = "C", tip = "Food, flasks and buffs", icon = "Interface\\Icons\\INV_Misc_Food_15", fn = function() ns.ShowReadiness() end },
@@ -271,6 +272,8 @@ function ns.RefreshBar()
     end
     local n = math.max(1, slot)
     local long = function(one) return n * one + (n - 1) * GAP + BAR_PAD * 2 end
+    -- Keep the main button anchored at TOPLEFT so rolling out/in extends away from it.
+    if bar:GetLeft() and bar:GetTop() then ns.PinCorner(bar, "CrusaderRaidToolsBar") end
     bar:SetSize(vertical and width + BAR_PAD * 2 or long(width), vertical and long(size) or size + BAR_PAD * 2)
     bar.bg:SetVertexColor(0.05, 0.06, 0.08, ns.set.barBgAlpha)
     bar.count = slot

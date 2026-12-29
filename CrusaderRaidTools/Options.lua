@@ -512,7 +512,7 @@ local function handOutPage(p)
     heading(p, -146, "Bank and disenchant buttons")
     field(p, 0, -166, "Disenchanter", function() return ns.set.lootDE end, function(v) ns.set.lootDE = v end)
     field(p, 225, -166, "Banker", function() return ns.set.lootBank end, function(v) ns.set.lootBank = v end)
-    hint(p, -212, "The buttons show while that character is in the group.")
+    hint(p, -212, "You can also choose them from the group: right-click a DE or Bank button.")
     heading(p, -244, "Safety")
     picker(p, 0, -264, "Ask for a second click", "lootConfirm", function() return { { "all", "Everywhere" }, { "delete", "Only deleting" }, { "never", "Never" } } end)
     hint(p, -310, "Everywhere: giving an item and deleting a history entry. Never: every click counts at once, and a given item cannot be taken back.")
@@ -551,6 +551,7 @@ local function rollPage(p)
     toggle(p, 0, -132, "Announce as raid warning", "rollWarning")
     toggle(p, 225, -132, "Count down 3, 2, 1", "rollCount")
     toggle(p, 0, -154, "Roll window when others start one", "rollPopup")
+    toggle(p, 225, -154, "Alt-click a bag item to roll it", "rollBagClick")
     heading(p, -188, "Items won earlier this raid")
     toggle(p, 0, -208, "Fewer main wins go first", "rollPlusMS")
     toggle(p, 225, -208, "Fewer off-spec wins go first", "rollPlusOS")
@@ -639,7 +640,20 @@ local function quickPage(p)
     picker(p, 225, -50, "Direction", "barLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
     slider(p, 0, -92, "Button size", "barSize", 18, 44, 2)
     slider(p, 225, -92, "Background", "barBgAlpha", 0, 1, 0.05, true)
-    itemList(p, "quick", -132, 20)
+    itemList(p, "quick", -132, 19)
+end
+
+local function marksBarPage(p)
+    toggle(p, 0, 0, "Show marks bar", "markBar")
+    toggle(p, 225, 0, "Lock position", "barLocked")
+    toggle(p, 0, -24, "Show mark icons (8 marks)", "markBarIcons")
+    toggle(p, 225, -24, "Show Clear all button", "markBarClear")
+    toggle(p, 0, -46, "Show options (...) button", "markBarMore")
+    ns.TextButton(p, "All bars: on, off and where", 200, function() ns.ToggleBars() end):SetPoint("TOPLEFT", 225, -46)
+    picker(p, 0, -76, "Direction", "markBarLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
+    slider(p, 0, -118, "Scale", "markBarScale", 0.6, 1.8, 0.05, true)
+    slider(p, 225, -118, "Button size", "markBarSize", 16, 40, 2)
+    slider(p, 0, -160, "Background", "markBarBgAlpha", 0, 1, 0.05, true)
 end
 
 local function menuPage(p)
@@ -660,7 +674,7 @@ local TABS = {
     { key = "group", label = "Group", width = 60, { { "Invites", groupPage }, { "Raid", raidPage }, { "Audit", auditPage } } },
     { key = "loot", label = "Loot", width = 60, { { "Handing out", handOutPage }, { "Rolls", rollPage }, { "Window & history", lootWindowPage }, { "Look", lootLookPage } } },
     { key = "summon", label = "Summon", width = 70, { { "Requests", summonRequests }, { "Announcements", summonMessages } } },
-    { key = "menu", label = "Menu & bars", width = 90, { { "Quick bar", quickPage }, { "Window menu", menuPage } } },
+    { key = "menu", label = "Menu & bars", width = 90, { { "Quick bar", quickPage }, { "Marks bar", marksBarPage }, { "Window menu", menuPage } } },
 }
 local current = 1
 local testButton

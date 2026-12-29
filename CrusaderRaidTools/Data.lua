@@ -80,6 +80,16 @@ ns.EXTRA_BUFFS = {
     { key = "wbreath", label = "Water Breathing", provider = "SHAMAN", ids = { 131 } },
     { key = "wwalk", label = "Water Walking", provider = "SHAMAN", ids = { 546 } },
 }
+-- Talents that make a buff stronger, with their highest rank. might and wisdom are blessings 2 and 3.
+ns.BUFF_TALENTS = {
+    fort = { class = "PRIEST", name = "Improved Power Word: Fortitude", id = 14749, max = 2 },
+    spirit = { class = "PRIEST", name = "Improved Divine Spirit", id = 33174, max = 2 },
+    motw = { class = "DRUID", name = "Improved Mark of the Wild", id = 17050, max = 5 },
+    thorns = { class = "DRUID", name = "Brambles", id = 16836, max = 3 },
+    might = { class = "PALADIN", name = "Improved Blessing of Might", id = 20042, max = 5 },
+    wisdom = { class = "PALADIN", name = "Improved Blessing of Wisdom", id = 20244, max = 2 },
+}
+ns.BLESSING_KEY = { [2] = "might", [3] = "wisdom" }
 ns.NO_MANA = { WARRIOR = true, ROGUE = true }
 
 ns.ICON = "Interface\\Icons\\Spell_Holy_CrusaderStrike" -- quick bar and minimap
@@ -121,8 +131,10 @@ ns.DEFAULTS = {
     lootWidth = 290, lootRowHeight = 36, lootSpacing = 2, lootBgAlpha = 0.97, lootRowAlpha = 1, lootFont = "Friz Quadrata", lootFontSize = 12, lootOutline = false,
     lootOwnLook = false, lootQualityBar = true, lootNotes = true, lootOpenAt = "game",
     rollSeconds = 20, rollMS = 100, rollOS = 99, rollAllowOS = true, rollPlusMS = false, rollPlusOS = false, rollCountSR = false, rollTies = true,
-    rollCount = true, rollWarning = true, rollPopup = true, rollWho = "ml", rollCouncil = false, rollReset = true,
-    markKeep = false, markHover = false, markPacks = false, markSweep = true, markSlave = false, markBar = true, markWhere = "group", markBarOpen = false, markKey = "ALT", markOrder = "skull, cross, moon, square, triangle, diamond, circle, star",
+    rollCount = true, rollWarning = true, rollPopup = true, rollBagClick = true, rollWho = "ml", rollCouncil = false, rollReset = true,
+    markKeep = false, markHover = false, markPacks = false, markSweep = true, markSlave = false, markBar = true, markWhere = "group", markBarOpen = false,
+    markBarIcons = true, markBarClear = true, markBarMore = true, markBarScale = 1, markBarSize = 20, markBarBgAlpha = 0.85, markBarLayout = "row",
+    markKey = "ALT", markOrder = "skull, cross, moon, square, triangle, diamond, circle, star",
     barShown = true, barWhere = "always", barLocked = false, barExpandable = false, barExpanded = false, barStyle = "text", barLayout = "row", barSize = 26, barBgAlpha = 0.5,
     menuStyle = "text", lastPage = "audit",
 }

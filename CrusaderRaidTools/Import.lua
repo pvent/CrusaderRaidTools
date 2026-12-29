@@ -108,17 +108,21 @@ end
 
 local function character(raw) return ns.db.aliases[raw:lower()] or guess(raw) end
 
-local function add(out, raw, class, spec, label)
+local function add(out, raw, class, spec, why, group, slot)
     raw = type(raw) == "string" and raw:match("^%s*(.-)%s*$") or ""
     if raw == "" or raw == "undefined" then return end
     local e = out.seen[raw:lower()]
+    class = type(class) == "string" and class:upper() or nil
+    class = class and RAID_CLASS_COLORS[class] and class or nil
+    spec = type(spec) == "string" and spec or nil
     if e then
-        if e.label and not label then e.label, e.on = nil, true end
+        if not e.class and class then e.class = class end
+        if not e.spec and spec then e.spec = spec end
+        if group and not e.group then e.group, e.slot, e.label, e.on = group, slot, nil, true
+        elseif e.label and not why and not e.group then e.label, e.on = nil, true end
         return
     end
-    class = type(class) == "string" and class:upper() or nil
-    e = { raw = raw, class = class and RAID_CLASS_COLORS[class] and class or nil, spec = type(spec) == "string" and spec or nil,
-        label = label, on = not label }
+    e = { raw = raw, class = class, spec = spec, label = why, group = group, slot = slot, on = not why }
     out.seen[raw:lower()] = e
     out[#out + 1] = e
 end
@@ -128,23 +132,50 @@ local function label(class, status)
     return OUT[class] or OUT[status] or status ~= "" and status ~= "primary" and status or nil
 end
 
+local function readComp(comp, out)
+    local grouped = false
+    for _, s in ipairs(comp) do
+        if type(s) == "table" then
+            local g = tonumber(s.groupNumber or s.partyId)
+            if g and g >= 1 and g <= 8 then grouped = true break end
+        end
+    end
+    for i, s in ipairs(comp) do
+        if type(s) == "string" then
+            add(out, s)
+        elseif type(s) == "table" then
+            local class = s.className or s.class
+            local group = tonumber(s.groupNumber or s.partyId)
+            local slot = tonumber(s.slotNumber or s.slotId or s.position) or i
+            local why = label(class, nil)
+            if grouped then
+                if group and group >= 1 and group <= 8 then
+                    add(out, s.name, class, s.specName or s.spec, nil, group, slot)
+                else
+                    add(out, s.name, class, s.specName or s.spec, why or "bench")
+                end
+            else
+                add(out, s.name, class, s.specName or s.spec, why)
+            end
+        end
+    end
+    return grouped
+end
+
 local function readJSON(data, out)
     if type(data) ~= "table" then return end
-    local comp = data.slots or data.raidDrop
-    local list = data.signUps or data.signups or comp or data
+    local comp = type(data.slots) == "table" and data.slots or type(data.raidDrop) == "table" and data.raidDrop or nil
+    local signups = type(data.signUps) == "table" and data.signUps or type(data.signups) == "table" and data.signups or nil
+    local hasComp = comp and readComp(comp, out) or false
+    local list = signups or (not comp and data) or nil
     if type(list) ~= "table" then return end
-    local grouped = false
-    for _, s in ipairs(list) do grouped = grouped or type(s) == "table" and tonumber(s.groupNumber or s.partyId) ~= nil end
     for _, s in ipairs(list) do
         if type(s) == "string" then
             add(out, s)
         elseif type(s) == "table" then
             local class = s.className or s.class
-            local why = label(class, list ~= comp and s.status or nil)
-            if list == comp and grouped then
-                local group = tonumber(s.groupNumber or s.partyId)
-                if not group or group > 8 then why = "bench" end
-            end
+            local why = label(class, s.status)
+            if hasComp and not why then why = "unassigned" end
             add(out, s.name, class, s.specName or s.spec, why)
         end
     end
@@ -249,23 +280,98 @@ local function toInvite()
     return names
 end
 
+local GROUP_ORDER = {
+    { key = "unassigned", title = "Signed up (not in comp)", r = 0.7, g = 0.76, b = 0.82 },
+    { key = "bench", title = "Bench", r = 0.95, g = 0.78, b = 0.35 },
+    { key = "tentative", title = "Tentative", r = 0.95, g = 0.78, b = 0.35 },
+    { key = "late", title = "Late", r = 0.95, g = 0.78, b = 0.35 },
+    { key = "absent", title = "Absent", r = 0.95, g = 0.45, b = 0.45 },
+    { key = "declined", title = "Declined", r = 0.95, g = 0.45, b = 0.45 },
+}
+
+local function buildDisplay(list)
+    local byGroup, signed, byLabel, extra = {}, {}, {}, {}
+    local known = {}
+    for _, g in ipairs(GROUP_ORDER) do known[g.key] = true end
+    for _, e in ipairs(list) do
+        if e.group then
+            byGroup[e.group] = byGroup[e.group] or {}
+            byGroup[e.group][#byGroup[e.group] + 1] = e
+        elseif not e.label then
+            signed[#signed + 1] = e
+        else
+            local k = e.label:lower()
+            if not byLabel[k] then
+                byLabel[k] = {}
+                if not known[k] then extra[#extra + 1] = k end
+            end
+            byLabel[k][#byLabel[k] + 1] = e
+        end
+    end
+    local out = {}
+    local function push(title, items, r, g, b)
+        if not items or #items == 0 then return end
+        out[#out + 1] = { head = title .. " (" .. #items .. ")", items = items, r = r, g = g, b = b }
+        for _, e in ipairs(items) do out[#out + 1] = { entry = e } end
+    end
+    for g = 1, 8 do
+        if byGroup[g] then
+            table.sort(byGroup[g], function(a, b) return (a.slot or 0) < (b.slot or 0) end)
+            push("Group " .. g, byGroup[g], 0.31, 0.76, 0.97)
+        end
+    end
+    push("Signed up", signed, 0.4, 0.85, 0.45)
+    for _, g in ipairs(GROUP_ORDER) do push(g.title, byLabel[g.key], g.r, g.g, g.b) end
+    table.sort(extra)
+    for _, k in ipairs(extra) do push(capital(k), byLabel[k], 0.7, 0.76, 0.82) end
+    return out
+end
+
 function ns.RefreshImport()
     if not win or not win:IsShown() then return end
     local list = ns.db.signups
-    offset = math.max(0, math.min(offset, #list - ROWS))
+    local display = buildDisplay(list)
+    local last = math.max(0, #display - ROWS)
+    offset = math.max(0, math.min(offset, last))
+    if win.scroll then
+        win.scroll:SetShown(last > 0)
+        win.filling = true
+        win.scroll:SetMinMaxValues(0, math.max(1, last))
+        win.scroll:SetValue(offset)
+        win.filling = false
+    end
     local ticked, here = 0, 0
     for _, e in ipairs(list) do
         if e.on then ticked = ticked + 1 end
         if e.char ~= "" and (isMe(e.char) or ns.InGroup(e.char)) then here = here + 1 end
     end
     for i, row in ipairs(rows) do
-        local e = list[i + offset]
-        row.entry = e
-        row:SetShown(e ~= nil)
-        if e then
+        local d = display[i + offset]
+        row.entry = d and d.entry or nil
+        row.groupItems = d and d.items or nil
+        row:SetShown(d ~= nil)
+        if d and d.head then
+            row.bg:SetVertexColor(0.14, 0.17, 0.22, 1)
+            row.box:Hide()
+            row.tick:Hide()
+            row.char:Hide()
+            row.state:SetText("")
+            row.raw:ClearAllPoints()
+            row.raw:SetPoint("LEFT", 8, 0)
+            row.raw:SetWidth(404)
+            row.raw:SetText(d.head)
+            row.raw:SetTextColor(d.r, d.g, d.b)
+        elseif d and d.entry then
+            local e = d.entry
             local text, r, g, b = state(e)
             local c = e.class and RAID_CLASS_COLORS[e.class]
+            row.bg:SetVertexColor(0.1, 0.12, 0.15, 1)
+            row.box:Show()
             row.tick:SetShown(e.on)
+            row.char:Show()
+            row.raw:ClearAllPoints()
+            row.raw:SetPoint("LEFT", 24, 0)
+            row.raw:SetWidth(170)
             row.raw:SetText(e.raw:gsub("|", "||") .. "")
             if c then row.raw:SetTextColor(c.r, c.g, c.b) else row.raw:SetTextColor(0.85, 0.88, 0.92) end
             if not row.char:HasFocus() then row.char:SetText(e.char) end
@@ -276,7 +382,7 @@ function ns.RefreshImport()
     local n = #toInvite()
     win.invite.text:SetText(n > 0 and "Invite " .. n or "Invite")
     win.total:SetText(#list == 0 and "" or string.format("%d on the list, %d ticked, %d in the group%s", #list, ticked, here,
-        #list > ROWS and ". Scroll for more." or "."))
+        #display > ROWS and ". Scroll for more." or "."))
 end
 
 local function setCharacter(e, text)
@@ -347,16 +453,16 @@ end
 
 local function createRow(i)
     local row = CreateFrame("Button", nil, win)
-    row:SetSize(440, ROW_H - 1)
+    row:SetSize(424, ROW_H - 1)
     row:SetPoint("TOPLEFT", 10, -150 - (i - 1) * ROW_H)
-    local bg = ns.Fill(row, "BACKGROUND", 0.1, 0.12, 0.15, 1)
-    bg:SetAllPoints()
-    local box = ns.Fill(row, "ARTWORK", 0.2, 0.23, 0.28, 1)
-    box:SetSize(12, 12)
-    box:SetPoint("LEFT", 4, 0)
+    row.bg = ns.Fill(row, "BACKGROUND", 0.1, 0.12, 0.15, 1)
+    row.bg:SetAllPoints()
+    row.box = ns.Fill(row, "ARTWORK", 0.2, 0.23, 0.28, 1)
+    row.box:SetSize(12, 12)
+    row.box:SetPoint("LEFT", 4, 0)
     row.tick = ns.Fill(row, "OVERLAY", 0.31, 0.76, 0.97, 1)
     row.tick:SetSize(7, 7)
-    row.tick:SetPoint("CENTER", box)
+    row.tick:SetPoint("CENTER", row.box)
     row.raw = ns.Text(row, 12)
     row.raw:SetPoint("LEFT", 24, 0)
     row.raw:SetWidth(170)
@@ -364,8 +470,15 @@ local function createRow(i)
     row.char:SetPoint("LEFT", 200, 0)
     row.state = ns.Text(row, 11)
     row.state:SetPoint("LEFT", 330, 0)
-    row.state:SetWidth(106)
+    row.state:SetWidth(90)
     row:SetScript("OnClick", function()
+        if row.groupItems then
+            local anyOff = false
+            for _, e in ipairs(row.groupItems) do if not e.on then anyOff = true break end end
+            for _, e in ipairs(row.groupItems) do e.on = anyOff end
+            ns.RefreshImport()
+            return
+        end
         if not row.entry then return end
         row.entry.on = not row.entry.on
         ns.RefreshImport()
@@ -423,6 +536,26 @@ local function create()
         fs:SetText(title)
     end
     for i = 1, ROWS do createRow(i) end
+    local sb = CreateFrame("Slider", nil, win)
+    win.scroll = sb
+    sb:SetOrientation("VERTICAL")
+    sb:SetSize(12, ROWS * ROW_H)
+    sb:SetPoint("TOPLEFT", 438, -150)
+    sb:EnableMouse(true)
+    ns.Fill(sb, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    sb:GetThumbTexture():SetSize(12, 48)
+    sb:GetThumbTexture():SetVertexColor(0.31, 0.76, 0.97, 1)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValueStep(1)
+    sb:SetObeyStepOnDrag(true)
+    sb:SetScript("OnValueChanged", function(_, value)
+        value = math.floor(value + 0.5)
+        if win.filling or value == offset then return end
+        dropFocus()
+        offset = value
+        ns.RefreshImport()
+    end)
     win:EnableMouseWheel(true)
     win:SetScript("OnMouseWheel", function(_, delta)
         dropFocus()
@@ -440,7 +573,7 @@ local function create()
     local note = ns.Text(win, 11)
     note:SetPoint("BOTTOMLEFT", 10, 14)
     note:SetTextColor(0.6, 0.66, 0.72)
-    note:SetText("Same raid again: Disband saves it first.")
+    note:SetText("Same group again: Disband saves it first.")
     ns.TextButton(win, "Disband", 90, function() ns.Disband() end):SetPoint("BOTTOMRIGHT", -104, 10)
     ns.TextButton(win, "Reinvite", 90, function() ns.Reinvite() end):SetPoint("BOTTOMRIGHT", -10, 10)
     hint(START)

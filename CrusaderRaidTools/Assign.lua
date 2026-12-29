@@ -200,7 +200,13 @@ local function clickName(m)
                 end
             end
         end
-        if not found then list[#list + 1] = m.name end
+        if not found then
+            if job == "Misdirection" and m.class ~= "HUNTER" then
+                ns.Say("Misdirection: click a hunter first, then their target (Hunter > Target).")
+                return
+            end
+            list[#list + 1] = m.name
+        end
     end
     put(b, job, table.concat(list, ", "))
     ns.RefreshAssign()

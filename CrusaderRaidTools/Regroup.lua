@@ -1,18 +1,19 @@
--- Disband the raid and rebuild it: same players, subgroups, assistants and master loot.
+-- Disband a party or raid and rebuild it: same players, subgroups, assistants and master loot.
 local _, ns = ...
 
 local CONFIRM = 10
-local KICKS, KICK_TRIES, KICK_WAIT = 3, 3, 3    -- removals per second, tries per player, seconds between them
-local REBUILD = 600                             -- also how long a saved raid is safe from a much smaller one
+local DISBAND_WAIT = 6                          -- seconds to wait for the group to empty after kicking
+local REBUILD = 600                             -- also how long a saved group is safe from a much smaller one
 local MOVE_TRIES, MOVE_WAIT, LOOT_TRIES = 3, 3, 4
 
--- ns.db.regroup = { t, players = { { name, group, assist, + placed, moves, assisted while rebuilding } },
+-- ns.db.regroup = { t, isRaid, players = { { name, group, assist, + placed, moves, assisted while rebuilding } },
 --   loot, threshold, mine, till = end of the running rebuild, lootTries, lootDone }
 local confirmUntil = 0
-local kicks             -- while disbanding: [name] = { n, t }
+local disbandUntil      -- while waiting for kicks to clear the group
 local moving            -- { p, t } until the client shows the move
 
 local function inCombat() return InCombatLockdown() or UnitAffectingCombat("player") end
+local function grouped() return IsInRaid() or IsInGroup() end
 
 local function age(sec)
     if sec < 3600 then return math.floor(sec / 60) .. " min" end
@@ -22,97 +23,134 @@ end
 
 ---------------------------------------------------------------- disband
 
-local function readRaid()
-    local raid = { t = ns.Now(), players = {} }
-    for i = 1, GetNumGroupMembers() do
-        local name, rank, group = GetRaidRosterInfo(i)
-        name = ns.ShortName(name)
-        if not name or name == UNKNOWNOBJECT then return end -- still loading
-        raid.players[i] = { name = name, group = group, assist = rank == 1 }
+local function uninvite(name)
+    local fn = C_PartyInfo and C_PartyInfo.UninviteUnit or UninviteUnit
+    if fn then fn(name) end
+end
+
+local function kickName(unit)
+    local name, realm = UnitName(unit)
+    if not name or name == UNKNOWNOBJECT then return end
+    return realm and realm ~= "" and (name .. "-" .. realm) or name
+end
+
+local function readGroup()
+    local isRaid = IsInRaid() and true or false
+    local saved = { t = ns.Now(), isRaid = isRaid, players = {} }
+    if isRaid then
+        for i = 1, GetNumGroupMembers() do
+            local name, rank, group = GetRaidRosterInfo(i)
+            name = ns.ShortName(name)
+            if not name or name == UNKNOWNOBJECT then return end -- still loading
+            saved.players[#saved.players + 1] = { name = name, group = group, assist = rank == 1 }
+        end
+    else
+        local units = { "player" }
+        for i = 1, GetNumSubgroupMembers() do units[#units + 1] = "party" .. i end
+        for _, unit in ipairs(units) do
+            local name = ns.ShortName(UnitName(unit))
+            if not name or name == UNKNOWNOBJECT then return end -- still loading
+            saved.players[#saved.players + 1] = { name = name, group = 1, assist = false }
+        end
     end
     local method, party, index = GetLootMethod()
-    raid.loot, raid.threshold = method, GetLootThreshold()
-    raid.mine = method == "master" and (party == 0 or (index and UnitIsUnit("raid" .. index, "player"))) and true or false
-    return raid
+    saved.loot, saved.threshold = method, GetLootThreshold()
+    saved.mine = method == "master" and (party == 0 or (index and UnitIsUnit("raid" .. index, "player"))) and true or false
+    return saved
+end
+
+-- Must run directly inside the button click or slash command (UninviteUnit requires a hardware event).
+local function kickOthers()
+    local targets = {}
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do
+            local name = GetRaidRosterInfo(i)
+            if name and name ~= UNKNOWNOBJECT and not UnitIsUnit("raid" .. i, "player") then
+                targets[#targets + 1] = name
+            end
+        end
+    elseif IsInGroup() then
+        for i = 1, GetNumSubgroupMembers() do
+            local name = kickName("party" .. i)
+            if name then targets[#targets + 1] = name end
+        end
+    end
+    for _, name in ipairs(targets) do uninvite(name) end
+    return #targets
 end
 
 function ns.Disband()
-    if kicks then ns.Say("Already disbanding.") return end
-    if not IsInRaid() or not UnitIsGroupLeader("player") then ns.Say("Only the raid leader can disband.") return end
+    if not grouped() or not UnitIsGroupLeader("player") then ns.Say("Only the group leader can disband.") return end
     if inCombat() then ns.Say("Not in combat.") return end
-    local raid = readRaid()
-    if not raid then ns.Say("The raid list is still loading, try again in a moment.") return end
+    if disbandUntil then
+        disbandUntil = GetTime() + DISBAND_WAIT
+        kickOthers()
+        return
+    end
+    local saved = readGroup()
+    if not saved then ns.Say("The group list is still loading, try again in a moment.") return end
+    local others = #saved.players - 1
+    if others <= 0 then ns.Say("There is nobody else in the group.") return end
+    local kind = saved.isRaid and "raid" or "party"
     if GetTime() > confirmUntil then
         confirmUntil = GetTime() + CONFIRM
-        ns.Say(string.format("This saves the raid and removes all %d other players. Do it again within %d seconds to confirm.", #raid.players - 1, CONFIRM))
+        ns.Say(string.format("This saves the %s and removes %d other %s. Do it again within %d seconds to confirm.", kind, others, others == 1 and "player" or "players", CONFIRM))
         return
     end
     confirmUntil = 0
     local old = ns.db.regroup
     local recent = old.players and (old.till or ns.Now() - old.t < REBUILD)
-    if recent and #raid.players < #old.players * 0.8 then
+    if recent and #saved.players < #old.players * 0.8 then
         old.till = nil
-        ns.Say(string.format("Keeping the raid of %d saved %s ago, this one is much smaller.", #old.players, age(ns.Now() - old.t)))
+        ns.Say(string.format("Keeping the group of %d saved %s ago, this one is much smaller.", #old.players, age(ns.Now() - old.t)))
     else
-        ns.db.regroup = raid
-        ns.Say(string.format("Saved %d players. Disbanding.", #raid.players))
+        ns.db.regroup = saved
+        ns.Say(string.format("Saved %d players. Disbanding.", #saved.players))
     end
     ns.ClearInvites()
-    kicks = {}
+    disbandUntil = GetTime() + DISBAND_WAIT
+    kickOthers()
 end
 
-function ns.Disbanding() return kicks ~= nil end
+function ns.Disbanding() return disbandUntil ~= nil end
 
 local function disbandStep()
-    local left, sent, waiting = {}, 0, false
-    if inCombat() then kicks = nil ns.Say("Combat started, disbanding stopped. The raid is saved.") return end
-    for _, m in ipairs(ns.roster) do
-        if not m.isPlayer then left[#left + 1] = m.name end
-    end
-    if #left == 0 then
-        kicks = nil
+    if not grouped() or GetNumGroupMembers() <= 1 then
+        disbandUntil = nil
         ns.Say("Everyone is out. Press Reinvite or type /crt reinvite to bring them back.")
         return
     end
-    if not UnitIsGroupLeader("player") then kicks = nil ns.Say("You are no longer the leader, disbanding stopped.") return end
-    local fn = C_PartyInfo and C_PartyInfo.UninviteUnit or UninviteUnit
-    for _, name in ipairs(left) do
-        local k = kicks[name] or { n = 0, t = -100 }
-        kicks[name] = k
-        if GetTime() - k.t < KICK_WAIT then
-            waiting = true
-        elseif k.n < KICK_TRIES then
-            waiting = true
-            if sent < KICKS then
-                k.n, k.t, sent = k.n + 1, GetTime(), sent + 1
-                fn(name)
-            end
+    if GetTime() > disbandUntil then
+        disbandUntil = nil
+        local left = {}
+        for _, m in ipairs(ns.roster) do
+            if not m.isPlayer then left[#left + 1] = m.name end
         end
-    end
-    if not waiting then
-        kicks = nil
-        ns.Say("Could not remove: " .. table.concat(left, ", "))
+        if #left > 0 then
+            ns.Say("Could not remove: " .. table.concat(left, ", ") .. ". Press Disband again to retry.")
+        end
     end
 end
 
 ---------------------------------------------------------------- rebuild
 
 function ns.Reinvite()
-    local raid = ns.db.regroup
-    if kicks then ns.Say("Still disbanding, wait a moment.") return end
-    if not raid.players then ns.Say("No saved raid. Disband saves one.") return end
-    if (IsInRaid() or IsInGroup()) and not UnitIsGroupLeader("player") then ns.Say("Only the leader can rebuild the raid.") return end
-    if not raid.till then
-        for _, p in ipairs(raid.players) do p.placed, p.moves, p.assisted = nil, nil, nil end
-        raid.lootTries, raid.lootDone = nil, nil
+    local saved = ns.db.regroup
+    if disbandUntil then ns.Say("Still disbanding, wait a moment.") return end
+    if not saved.players then ns.Say("No saved group. Disband saves one.") return end
+    if grouped() and not UnitIsGroupLeader("player") then ns.Say("Only the group leader can rebuild the group.") return end
+    if not saved.till then
+        for _, p in ipairs(saved.players) do p.placed, p.moves, p.assisted = nil, nil, nil end
+        saved.lootTries, saved.lootDone = nil, nil
     end
-    raid.till = ns.Now() + REBUILD
+    saved.till = ns.Now() + REBUILD
     local names = {}
-    for _, p in ipairs(raid.players) do
+    for _, p in ipairs(saved.players) do
         if not ns.InGroup(p.name) then names[#names + 1] = p.name end
     end
     ns.QueueInvites(names)
-    ns.Say(string.format("Raid saved %s ago: inviting %d of %d players.", age(ns.Now() - raid.t), #names, #raid.players))
+    local label = saved.isRaid == false and "Party" or "Group"
+    ns.Say(string.format("%s saved %s ago: inviting %d of %d players.", label, age(ns.Now() - saved.t), #names, #saved.players))
 end
 
 -- One attempt per second. Setting the method can reset the threshold, so that comes second.
@@ -190,7 +228,7 @@ local function rebuildStep(raid)
 end
 
 ns.Every(function()
-    if kicks then disbandStep() elseif ns.db.regroup.till then rebuildStep(ns.db.regroup) end
+    if disbandUntil then disbandStep() elseif ns.db.regroup.till then rebuildStep(ns.db.regroup) end
 end)
 
 ns.Command("disband", function() ns.Disband() end)
