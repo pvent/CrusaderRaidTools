@@ -37,6 +37,7 @@ end
 ns.LootPanel = panel
 
 local function itemTooltip(owner, link)
+    if not link then return end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetHyperlink(link:match("|H(item:[^|]+)|h") or link)
     GameTooltip:Show()
@@ -71,6 +72,17 @@ local function wornText(r)
     if r.share then return "|cff808080off-spec gear not seen|r" end
     if not r.id then return "" end
     return r.old and ns.ItemName(tonumber(r.old:match("^%d+"))) or "|cff808080empty or not seen|r"
+end
+
+local function wornItemRef(old)
+    if not old or old == "" then return nil end
+    if type(old) == "string" and old:find("|Hitem:") then
+        return old:match("|H(item:[^|]+)|h") or old
+    end
+    local id = tonumber(tostring(old):match("^(%d+)") or tostring(old):match("item:(%d+)"))
+    if not id then return nil end
+    local _, link = GetItemInfo(id)
+    return link or ("item:" .. id)
 end
 
 ---------------------------------------------------------------- straight to the banker or disenchanter
@@ -164,7 +176,9 @@ local function quickClick(b, click, key, open)
     if click == "RightButton" or not assigned(b.kind) then chooseAssigned(b.kind, b) else quickAward(b.kind, key, open) end
 end
 local function quickLabel(b, key, label)
-    b.text:SetText(quickSure(key) and "|cffffb34dSure?|r" or assigned(b.kind) and label or "|cff808080" .. label .. "|r")
+    if not b or not b.text then return end
+    local text = label or b.kind or ""
+    b.text:SetText(quickSure(key) and "|cffffb34dSure?|r" or assigned(b.kind) and text or "|cff808080" .. text .. "|r")
 end
 
 ---------------------------------------------------------------- the loot window
@@ -219,8 +233,11 @@ local function announceLoot()
     for slot = 1, GetNumLootItems() do
         if handedOut(slot) then
             local link = GetLootSlotLink(slot)
+            local id = link and tonumber(link:match("item:(%d+)"))
             local names = {}
-            for _, r in ipairs(ns.ReserversHere(tonumber(link:match("item:(%d+)")))) do names[#names + 1] = r.name end
+            if id then
+                for _, r in ipairs(ns.ReserversHere(id)) do names[#names + 1] = r.name end
+            end
             items[#items + 1] = link .. (#names > 0 and " (reserved: " .. table.concat(names, ", ") .. ")" or "")
         end
     end
@@ -567,7 +584,7 @@ local function rowTooltip(row)
     GameTooltip:SetOwner(row, "ANCHOR_BOTTOMRIGHT", 4, ROW_H)
     GameTooltip:AddLine(colourName(c.name, c.class))
     if c.e and c.e.bad then GameTooltip:AddLine("Does not count: " .. c.e.bad, 0.95, 0.45, 0.4) end
-    if c.e and #c.e.all > 1 then GameTooltip:AddLine("Rolls: " .. table.concat(c.e.all, ", "), 1, 1, 1) end
+    if c.e and c.e.all and #c.e.all > 1 then GameTooltip:AddLine("Rolls: " .. table.concat(c.e.all, ", "), 1, 1, 1) end
     if c.e and c.e.extra then GameTooltip:AddLine("Rolled " .. c.e.extra .. " more, ignored.", 0.95, 0.8, 0.35) end
     local w = ns.RaidWins(c.name)
     GameTooltip:AddLine(" ")
@@ -650,11 +667,13 @@ local function drawDist()
     for _, b in ipairs(dist.quick) do
         b:SetShown(hands and not pending and s.left > 0)
         b:SetPoint("TOPLEFT", (rolling and 374 or 242) + (b.kind == "BANK" and 78 or 0), -68) -- the roll buttons need the place
-        quickLabel(b, b.kind, ns.WINS[b.kind])
+        quickLabel(b, b.kind, ns.WINS and ns.WINS[b.kind] or b.kind)
     end
     dist.main:SetShown(rolling and s.ms > 0)
     dist.off:SetShown(rolling and s.mode == "MS" and s.os > 0)
-    dist.all.text:SetText(everybody and "Everybody" or "Rolled only")
+    if dist.all and dist.all.text then
+        dist.all.text:SetText(everybody and "Everybody" or "Rolled only")
+    end
 
     local list = candidates(s)
     local last = math.max(0, #list - ROWS)
@@ -678,11 +697,18 @@ local function drawDist()
             row.bg:SetVertexColor(win[c.name] and 0.12 or 0.1, win[c.name] and 0.24 or 0.12, win[c.name] and 0.16 or 0.15, 1)
             row.name:SetText(colourName(c.name, c.class))
             row.kind.text:SetText(e and e.bad and not winOf[c.name] and "|cff808080" .. (e.kind == "MS" and "Main" or "-") .. "|r" or (e or c.reserved or winOf[c.name]) and ns.WINS[kind] or "|cff808080" .. ns.WINS[kind] .. "|r")
-            row.roll:SetText(not e and "" or e.bad and "|cff808080" .. (e.chain[1] or "") .. " " .. e.bad .. "|r" or e.sure and "no roll" or table.concat(e.chain, " > ") .. (e.extra and " |cffffb34d!|r" or ""))
+            row.roll:SetText(not e and "" or e.bad and "|cff808080" .. (e.chain and e.chain[1] or "") .. " " .. e.bad .. "|r" or e.sure and "no roll" or table.concat(e.chain or {}, " > ") .. (e.extra and " |cffffb34d!|r" or ""))
             row.today:SetText(ns.WinsText(ns.RaidWins(c.name)) or "|cff808080-|r")
             row.worn:SetText(wornText(r))
-            row.gain:SetText(gainText(r))
             row.old = r and r.old
+            row.wornRef = (r and not r.cannot and not r.share) and wornItemRef(r.old) or nil
+            if row.wornHit then
+                row.wornHit:ClearAllPoints()
+                row.wornHit:SetPoint("LEFT", row.worn, "LEFT", -2, 0)
+                row.wornHit:SetSize(row.worn:GetWidth() + 4, ROW_H - 2)
+                row.wornHit:SetShown(row.wornRef ~= nil)
+            end
+            row.gain:SetText(gainText(r))
             local votes = #ns.Votes(c.name)
             row.votes:SetText(s.council and votes > 0 and votes or "")
             local sure = armed and armed.name == c.name and GetTime() <= armed.till
@@ -692,6 +718,9 @@ local function drawDist()
             row.vote.text:SetText(s.votes[ns.ShortName(UnitName("player"))] == c.name and "|cff66d973Voted|r" or "Vote")
             row.got:SetText(e and e.got and "|cff66d973got it|r" or "")
             if e and e.got then row.give:Hide() row.vote:Hide() end
+        elseif row.wornHit then
+            row.wornRef = nil
+            row.wornHit:Hide()
         end
     end
     dist.more:SetText(#list > ROWS and string.format("%d-%d of %d, scroll", offset + 1, math.min(offset + ROWS, #list), #list) or "")
@@ -730,12 +759,33 @@ local function createDist()
     local over = CreateFrame("Button", nil, dist)
     over:SetPoint("TOPLEFT", 6, -29)
     over:SetSize(260, 34)
-    over:SetScript("OnEnter", function() if ns.Session() then itemTooltip(over, ns.Session().link) end end)
+    over:SetScript("OnEnter", function() local s = ns.Session() if s and s.link then itemTooltip(over, s.link) end end)
     over:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    over:SetScript("OnClick", function() if ns.Session() and IsModifiedClick() then HandleModifiedItemClick(ns.Session().link) end end)
+    over:SetScript("OnClick", function() local s = ns.Session() if s and s.link and IsModifiedClick() then HandleModifiedItemClick(s.link) end end)
     dist.item = ns.Text(dist, 13)
     dist.item:SetPoint("TOPLEFT", 46, -30)
     dist.item:SetWidth(380)
+
+    -- Make the item name in the distribution window show the normal item tooltip.
+    -- Keep the text display unchanged; this button only handles mouse interaction.
+    dist.itemHover = CreateFrame("Button", nil, dist)
+    dist.itemHover:SetPoint("TOPLEFT", 46, -29)
+    dist.itemHover:SetSize(380, 18)
+    dist.itemHover:SetFrameLevel(dist.item:GetParent():GetFrameLevel() + 2)
+    dist.itemHover:SetScript("OnEnter", function(self)
+        local s = ns.Session()
+        if s and s.link then itemTooltip(self, s.link) end
+    end)
+    dist.itemHover:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    dist.itemHover:SetScript("OnClick", function()
+        local s = ns.Session()
+        if s and s.link and IsModifiedClick() then
+            HandleModifiedItemClick(s.link)
+        end
+    end)
+
     dist.info = ns.Text(dist, 11)
     dist.info:SetPoint("TOPLEFT", 46, -48)
     dist.info:SetWidth(DW - 56)
@@ -793,6 +843,7 @@ local function createDist()
     end
     for i = 1, ROWS do
         local row = CreateFrame("Button", nil, dist)
+        rows[i] = row
         row:SetSize(DW - 24, ROW_H - 1)
         row:SetPoint("TOPLEFT", 4, -TOP - (i - 1) * ROW_H)
         row.bg = ns.Fill(row, "BACKGROUND", 0.1, 0.12, 0.15, 1)
@@ -826,13 +877,40 @@ local function createDist()
             b:SetHeight(17)
             b:SetPoint("RIGHT", -2, 0)
         end
+
+        local wornHit = CreateFrame("Button", nil, row)
+        row.wornHit = wornHit
+        wornHit:SetFrameLevel(row:GetFrameLevel() + 1)
+        wornHit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        wornHit:SetScript("OnEnter", function(self)
+            local parent = self:GetParent()
+            local ref = parent and parent.wornRef
+            if not ref then return rowTooltip(parent) end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetHyperlink(ref)
+            GameTooltip:Show()
+        end)
+        wornHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        wornHit:SetScript("OnClick", function(self, button)
+            local parent = self:GetParent()
+            local ref = parent and parent.wornRef
+            if button == "LeftButton" and IsModifiedClick() and ref then
+                local _, link = GetItemInfo(ref)
+                HandleModifiedItemClick(link or ref)
+                return
+            end
+            rowTooltip(parent)
+        end)
+
         row:SetScript("OnEnter", rowTooltip)
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        row:SetScript("OnClick", function() 
-            local link = row.old and IsModifiedClick() and select(2, GetItemInfo("item:" .. row.old))
-            if link then HandleModifiedItemClick(link) end
-         end)
-        rows[i] = row
+        row:SetScript("OnClick", function()
+            local ref = row.old and wornItemRef(row.old)
+            if ref and IsModifiedClick() then
+                local _, link = GetItemInfo(ref)
+                HandleModifiedItemClick(link or ref)
+            end
+        end)
     end
     dist.all = ns.TextButton(dist, "Rolled only", 80, function() everybody, offset = not everybody, 0 drawDist() end)
     dist.all:SetPoint("BOTTOMLEFT", 4, 5)
