@@ -1,7 +1,7 @@
 -- Items in your bags that can still go to somebody else, to roll them again or for the first time.
 local _, ns = ...
 
-local MIN_QUALITY, RECENT = 3, 12 * 3600
+local RECENT = 12 * 3600
 local WIDTH, ROWS, ROW_H = 460, 12, 26
 
 ---------------------------------------------------------------- reading the bags
@@ -73,7 +73,7 @@ local function readBags()
             local link = linkAt(bag, slot)
             local id = link and tonumber(link:match("item:(%d+)"))
             local quality = id and select(3, GetItemInfo(link)) or 0
-            if id and (quality >= MIN_QUALITY or ns.IsReserved and ns.IsReserved(id)) then
+            if id then
                 local can, left = tradeable(bag, slot)
                 local it = byId[id]
                 if can and it then
@@ -120,8 +120,8 @@ local function draw()
             row.left:SetText(it.left or "")
         end
     end
-    win.hint:SetText(#list == 0 and "No rare, better or reserved item in your bags can be given away."
-        or #list > ROWS and string.format("%d-%d of %d, scroll for more", offset + 1, offset + ROWS, #list) or "Click an item, then press Roll.")
+    win.hint:SetText(#list == 0 and "No tradeable item in your bags."
+        or #list > ROWS and string.format("%d-%d of %d, scroll for more", offset + 1, offset + ROWS, #list) or "Click an item or shift-click one into the box above.")
 end
 
 local function reload()
@@ -130,14 +130,37 @@ local function reload()
     draw()
 end
 
+local function rollInput()
+    local text = win.input:GetText() or ""
+    local link = text:match("|c%x+|Hitem:.-|h.-|h|r")
+    if not link then ns.Say("Shift-click an item from your bags into the box first.") return end
+    local id, count = tonumber(link:match("item:(%d+)")), 0
+    for _, it in ipairs(list) do if it.id == id then count = it.count break end end
+    if openRoll(link, count > 0 and count or 1) then
+        win.input:SetText("")
+        win.input:ClearFocus()
+        win:Hide()
+    end
+end
+
 local function create()
-    win = ns.LootPanel("CrusaderRaidToolsBagLoot", "Roll from bags", WIDTH, 30 + ROWS * ROW_H + 24)
+    win = ns.LootPanel("CrusaderRaidToolsBagLoot", "Roll from bags", WIDTH, 58 + ROWS * ROW_H + 24)
     ns.MakeMovable(win, win.head, "CrusaderRaidToolsBagLoot")
     ns.RestorePosition(win, "CrusaderRaidToolsBagLoot", "CENTER", 0, 60)
+    win.input = ns.EditBox(win, WIDTH - 76, 20)
+    win.input:SetPoint("TOPLEFT", 4, -29)
+    win.input:SetScript("OnEnterPressed", rollInput)
+    win.input:SetScript("OnEscapePressed", function() win.input:ClearFocus() end)
+    hooksecurefunc("ChatEdit_InsertLink", function(link)
+        if link and win:IsShown() and win.input:HasFocus() then
+            win.input:SetText(link)
+        end
+    end)
+    ns.TextButton(win, "Roll", 64, rollInput):SetPoint("TOPRIGHT", -4, -29)
     for i = 1, ROWS do
         local row = CreateFrame("Button", nil, win)
         row:SetSize(WIDTH - 8, ROW_H - 2)
-        row:SetPoint("TOPLEFT", 4, -28 - (i - 1) * ROW_H)
+        row:SetPoint("TOPLEFT", 4, -56 - (i - 1) * ROW_H)
         row.bg = ns.Fill(row, "BACKGROUND", 0.1, 0.12, 0.15, 1)
         row.bg:SetAllPoints()
         row.icon = row:CreateTexture(nil, "ARTWORK")

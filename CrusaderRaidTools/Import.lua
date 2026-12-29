@@ -331,7 +331,15 @@ function ns.RefreshImport()
     if not win or not win:IsShown() then return end
     local list = ns.db.signups
     local display = buildDisplay(list)
-    offset = math.max(0, math.min(offset, #display - ROWS))
+    local last = math.max(0, #display - ROWS)
+    offset = math.max(0, math.min(offset, last))
+    if win.scroll then
+        win.scroll:SetShown(last > 0)
+        win.filling = true
+        win.scroll:SetMinMaxValues(0, math.max(1, last))
+        win.scroll:SetValue(offset)
+        win.filling = false
+    end
     local ticked, here = 0, 0
     for _, e in ipairs(list) do
         if e.on then ticked = ticked + 1 end
@@ -350,7 +358,7 @@ function ns.RefreshImport()
             row.state:SetText("")
             row.raw:ClearAllPoints()
             row.raw:SetPoint("LEFT", 8, 0)
-            row.raw:SetWidth(420)
+            row.raw:SetWidth(404)
             row.raw:SetText(d.head)
             row.raw:SetTextColor(d.r, d.g, d.b)
         elseif d and d.entry then
@@ -445,7 +453,7 @@ end
 
 local function createRow(i)
     local row = CreateFrame("Button", nil, win)
-    row:SetSize(440, ROW_H - 1)
+    row:SetSize(424, ROW_H - 1)
     row:SetPoint("TOPLEFT", 10, -150 - (i - 1) * ROW_H)
     row.bg = ns.Fill(row, "BACKGROUND", 0.1, 0.12, 0.15, 1)
     row.bg:SetAllPoints()
@@ -462,7 +470,7 @@ local function createRow(i)
     row.char:SetPoint("LEFT", 200, 0)
     row.state = ns.Text(row, 11)
     row.state:SetPoint("LEFT", 330, 0)
-    row.state:SetWidth(106)
+    row.state:SetWidth(90)
     row:SetScript("OnClick", function()
         if row.groupItems then
             local anyOff = false
@@ -528,6 +536,26 @@ local function create()
         fs:SetText(title)
     end
     for i = 1, ROWS do createRow(i) end
+    local sb = CreateFrame("Slider", nil, win)
+    win.scroll = sb
+    sb:SetOrientation("VERTICAL")
+    sb:SetSize(12, ROWS * ROW_H)
+    sb:SetPoint("TOPLEFT", 438, -150)
+    sb:EnableMouse(true)
+    ns.Fill(sb, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    sb:GetThumbTexture():SetSize(12, 48)
+    sb:GetThumbTexture():SetVertexColor(0.31, 0.76, 0.97, 1)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValueStep(1)
+    sb:SetObeyStepOnDrag(true)
+    sb:SetScript("OnValueChanged", function(_, value)
+        value = math.floor(value + 0.5)
+        if win.filling or value == offset then return end
+        dropFocus()
+        offset = value
+        ns.RefreshImport()
+    end)
     win:EnableMouseWheel(true)
     win:SetScript("OnMouseWheel", function(_, delta)
         dropFocus()

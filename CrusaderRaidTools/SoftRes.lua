@@ -321,14 +321,22 @@ function ns.RefreshReserves()
     local res = ns.db.reserves
     local list = res.players or {}
     local entries, nMiss, nHere, nAway = buildList(list)
-    offset = math.max(0, math.min(offset, #entries - ROWS))
+    local last = math.max(0, #entries - ROWS)
+    offset = math.max(0, math.min(offset, last))
+    if win.scroll then
+        win.scroll:SetShown(last > 0)
+        win.filling = true
+        win.scroll:SetMinMaxValues(0, math.max(1, last))
+        win.scroll:SetValue(offset)
+        win.filling = false
+    end
     for i, row in ipairs(rows) do
         local e = entries[i + offset]
         row.p = e and e.p or nil
         row:SetShown(e ~= nil)
         if e and e.head then
             row.bg:SetVertexColor(0.14, 0.17, 0.22, 1)
-            row.raw:SetWidth(WIDTH - 30)
+            row.raw:SetWidth(WIDTH - 46)
             row.raw:SetText(e.head)
             row.raw:SetTextColor(e.r, e.g, e.b)
             row.char:Hide()
@@ -378,7 +386,7 @@ end
 
 local function newRow(i)
     local row = CreateFrame("Button", nil, win)
-    row:SetSize(WIDTH - 20, ROW_H - 1)
+    row:SetSize(WIDTH - 36, ROW_H - 1)
     row:SetPoint("TOPLEFT", 10, -186 - (i - 1) * ROW_H)
     row.bg = ns.Fill(row, "BACKGROUND", 0.1, 0.12, 0.15, 1)
     row.bg:SetAllPoints()
@@ -389,7 +397,7 @@ local function newRow(i)
     row.char:SetPoint("LEFT", 126, 0)
     row.items = ns.Text(row, 11)
     row.items:SetPoint("LEFT", 254, 0)
-    row.items:SetWidth(WIDTH - 280)
+    row.items:SetWidth(WIDTH - 296)
     row.char:SetScript("OnEnterPressed", function() row.char:ClearFocus() end)
     row.char:SetScript("OnEditFocusLost", function()
         if not row.p then return end
@@ -467,6 +475,26 @@ local function create()
         fs:SetText(text)
     end
     for i = 1, ROWS do newRow(i) end
+    local sb = CreateFrame("Slider", nil, win)
+    win.scroll = sb
+    sb:SetOrientation("VERTICAL")
+    sb:SetSize(12, ROWS * ROW_H)
+    sb:SetPoint("TOPLEFT", WIDTH - 22, -186)
+    sb:EnableMouse(true)
+    ns.Fill(sb, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    sb:GetThumbTexture():SetSize(12, 48)
+    sb:GetThumbTexture():SetVertexColor(0.31, 0.76, 0.97, 1)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValueStep(1)
+    sb:SetObeyStepOnDrag(true)
+    sb:SetScript("OnValueChanged", function(_, value)
+        value = math.floor(value + 0.5)
+        if win.filling or value == offset then return end
+        for _, row in ipairs(rows) do row.char:ClearFocus() end
+        offset = value
+        ns.RefreshReserves()
+    end)
     win.total = ns.Text(win, 11)
     win.total:SetPoint("BOTTOMLEFT", 10, 10)
     win.total:SetTextColor(0.6, 0.66, 0.72)

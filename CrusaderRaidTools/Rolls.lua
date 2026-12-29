@@ -346,8 +346,9 @@ function ns.StartRoll(mode, seconds)
         end
     end
     local rule = S.plusMS and " Fewer main wins go first." or ""
+    local noSR = #reserved == 0 and " (no SR)" or ""
     announce(mode == "SR" and string.format("%s: /roll %d for %s%s (reserved, %d sec)", table.concat(names, ", "), S.ms, copies, S.link, seconds)
-        or string.format("Roll for %s%s: /roll %d main%s (%d sec).%s", copies, S.link, S.ms, S.os > 0 and ", /roll " .. S.os .. " off" or "", seconds, rule), true)
+        or string.format("Roll for %s%s%s: /roll %d main%s (%d sec).%s", copies, S.link, noSR, S.ms, S.os > 0 and ", /roll " .. S.os .. " off" or "", seconds, rule), true)
     local list = table.concat(sent, ",")
     tell("S", S.left, seconds, mode, S.ms, S.os, (S.council and 1 or 0) + (S.plusMS and 2 or 0) + (S.plusOS and 4 or 0), #list < 110 and list or "?", itemString(S.link))
     begin(seconds)
@@ -408,6 +409,7 @@ function ns.AddRoll(name, roll, low, high)
     if not S or low ~= 1 then return end
     local late = S.state == "done"
     if not (S.state == "roll" or late and S.endedAt and GetTime() - S.endedAt < LATE) then return end
+    if S.mode == "SR" and S.reserved and not S.reserved[name] then return end
     local e, m = find(name), ns.FindMember(name)
     local dice = high == S.ms and S.mode or S.os > 0 and high == S.os and "OS" or nil
     if S.tied then
@@ -415,10 +417,9 @@ function ns.AddRoll(name, roll, low, high)
         e.chain[S.round] = roll
     elseif not e then
         local bad = not dice and "wrong dice: 1-" .. high or late and "too late"
-            or S.mode == "SR" and (dice == "OS" and "wrong dice: 1-" .. high or S.reserved and not S.reserved[name] and "not reserved") or nil
+            or S.mode == "SR" and dice == "OS" and "wrong dice: 1-" .. high or nil
         if late and not dice then return end
         e = { name = name, class = m and m.class, kind = dice or "OS", chain = { roll }, all = { roll }, bad = bad }
-        if S.mode == "SR" and bad == "not reserved" then e.kind = "MS" end
         S.list[#S.list + 1] = e
     elseif late or not dice then
         return
