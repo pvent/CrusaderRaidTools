@@ -657,7 +657,15 @@ local function drawDist()
     dist.all.text:SetText(everybody and "Everybody" or "Rolled only")
 
     local list = candidates(s)
-    offset = math.max(0, math.min(offset, #list - ROWS))
+    local last = math.max(0, #list - ROWS)
+    offset = math.max(0, math.min(offset, last))
+    if dist.scroll then
+        dist.scroll:SetShown(last > 0)
+        dist.filling = true
+        dist.scroll:SetMinMaxValues(0, math.max(1, last))
+        dist.scroll:SetValue(offset)
+        dist.filling = false
+    end
     local win = {}
     for _, e in ipairs((ns.RollResult())) do win[e.name] = true end
     for i, row in ipairs(rows) do
@@ -785,7 +793,7 @@ local function createDist()
     end
     for i = 1, ROWS do
         local row = CreateFrame("Button", nil, dist)
-        row:SetSize(DW - 8, ROW_H - 1)
+        row:SetSize(DW - 24, ROW_H - 1)
         row:SetPoint("TOPLEFT", 4, -TOP - (i - 1) * ROW_H)
         row.bg = ns.Fill(row, "BACKGROUND", 0.1, 0.12, 0.15, 1)
         row.bg:SetAllPoints()
@@ -836,6 +844,25 @@ local function createDist()
     dist.more = ns.Text(dist, 10, "RIGHT")
     dist.more:SetPoint("BOTTOMRIGHT", -8, 9)
     dist.more:SetTextColor(0.6, 0.66, 0.72)
+    local sb = CreateFrame("Slider", nil, dist)
+    dist.scroll = sb
+    sb:SetOrientation("VERTICAL")
+    sb:SetSize(12, ROWS * ROW_H)
+    sb:SetPoint("TOPLEFT", DW - 16, -TOP)
+    sb:EnableMouse(true)
+    ns.Fill(sb, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    sb:GetThumbTexture():SetSize(12, 48)
+    sb:GetThumbTexture():SetVertexColor(0.31, 0.76, 0.97, 1)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValueStep(1)
+    sb:SetObeyStepOnDrag(true)
+    sb:SetScript("OnValueChanged", function(_, value)
+        value = math.floor(value + 0.5)
+        if dist.filling or value == offset then return end
+        offset = value
+        drawDist()
+    end)
     dist:EnableMouseWheel(true)
     dist:SetScript("OnMouseWheel", function(_, delta) offset = offset - delta * 3 drawDist() end)
     dist:SetScript("OnUpdate", function()

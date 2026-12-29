@@ -257,7 +257,7 @@ local function create()
     for i = 1, ROWS do
         local row = CreateFrame("Button", nil, win)
         rows[i] = row
-        row:SetSize(WIDTH - 20, ROW_H - 2)
+        row:SetSize(WIDTH - 36, ROW_H - 2)
         row:SetPoint("TOPLEFT", 10, -TOP - (i - 1) * ROW_H)
         row:RegisterForClicks("RightButtonUp")
         row:SetScript("OnClick", function() if row.m then remove(row.m.guid) end end) -- in combat, without the button on top
@@ -276,6 +276,25 @@ local function create()
     win.more = ns.Text(win, 11, "RIGHT")
     win.more:SetPoint("BOTTOMRIGHT", -10, 14)
     win.more:SetTextColor(0.6, 0.66, 0.72)
+    local sb = CreateFrame("Slider", nil, win)
+    win.scroll = sb
+    sb:SetOrientation("VERTICAL")
+    sb:SetSize(12, ROWS * ROW_H)
+    sb:SetPoint("TOPLEFT", WIDTH - 22, -TOP)
+    sb:EnableMouse(true)
+    ns.Fill(sb, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    sb:GetThumbTexture():SetSize(12, 48)
+    sb:GetThumbTexture():SetVertexColor(0.31, 0.76, 0.97, 1)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValueStep(1)
+    sb:SetObeyStepOnDrag(true)
+    sb:SetScript("OnValueChanged", function(_, value)
+        value = math.floor(value + 0.5)
+        if win.filling or value == offset then return end
+        offset = value
+        ns.RefreshSummon()
+    end)
     win:EnableMouseWheel(true)
     win:SetScript("OnMouseWheel", function(_, delta) offset = offset - delta ns.RefreshSummon() end)
     win:SetScript("OnUpdate", placeClicks) -- follows the window when it is moved
@@ -290,7 +309,15 @@ function ns.RefreshSummon()
         if m then list[#list + 1] = { m = m, t = e.t } end
     end
     count = #list
-    offset = math.max(0, math.min(offset, count - ROWS))
+    local last = math.max(0, count - ROWS)
+    offset = math.max(0, math.min(offset, last))
+    if win.scroll then
+        win.scroll:SetShown(last > 0)
+        win.filling = true
+        win.scroll:SetMinMaxValues(0, math.max(1, last))
+        win.scroll:SetValue(offset)
+        win.filling = false
+    end
     for i, row in ipairs(rows) do
         local e = list[i + offset]
         row.m = e and e.m

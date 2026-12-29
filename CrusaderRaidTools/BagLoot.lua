@@ -108,7 +108,15 @@ local win
 local rows, list, offset = {}, {}, 0
 
 local function draw()
-    offset = math.max(0, math.min(offset, #list - ROWS))
+    local last = math.max(0, #list - ROWS)
+    offset = math.max(0, math.min(offset, last))
+    if win.scroll then
+        win.scroll:SetShown(last > 0)
+        win.filling = true
+        win.scroll:SetMinMaxValues(0, math.max(1, last))
+        win.scroll:SetValue(offset)
+        win.filling = false
+    end
     for i, row in ipairs(rows) do
         local it = list[i + offset]
         row.it = it
@@ -159,7 +167,7 @@ local function create()
     ns.TextButton(win, "Roll", 64, rollInput):SetPoint("TOPRIGHT", -4, -29)
     for i = 1, ROWS do
         local row = CreateFrame("Button", nil, win)
-        row:SetSize(WIDTH - 8, ROW_H - 2)
+        row:SetSize(WIDTH - 24, ROW_H - 2)
         row:SetPoint("TOPLEFT", 4, -56 - (i - 1) * ROW_H)
         row.bg = ns.Fill(row, "BACKGROUND", 0.1, 0.12, 0.15, 1)
         row.bg:SetAllPoints()
@@ -198,6 +206,25 @@ local function create()
     win.hint = ns.Text(win, 10)
     win.hint:SetPoint("BOTTOMLEFT", 8, 7)
     win.hint:SetTextColor(0.6, 0.66, 0.72)
+    local sb = CreateFrame("Slider", nil, win)
+    win.scroll = sb
+    sb:SetOrientation("VERTICAL")
+    sb:SetSize(12, ROWS * ROW_H)
+    sb:SetPoint("TOPLEFT", WIDTH - 16, -56)
+    sb:EnableMouse(true)
+    ns.Fill(sb, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    sb:GetThumbTexture():SetSize(12, 48)
+    sb:GetThumbTexture():SetVertexColor(0.31, 0.76, 0.97, 1)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValueStep(1)
+    sb:SetObeyStepOnDrag(true)
+    sb:SetScript("OnValueChanged", function(_, value)
+        value = math.floor(value + 0.5)
+        if win.filling or value == offset then return end
+        offset = value
+        draw()
+    end)
     win:EnableMouseWheel(true)
     win:SetScript("OnMouseWheel", function(_, delta) offset = offset - delta * 3 draw() end)
     if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = "CrusaderRaidToolsBagLoot" end
