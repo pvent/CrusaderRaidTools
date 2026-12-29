@@ -272,6 +272,8 @@ function ns.RefreshBar()
     end
     local n = math.max(1, slot)
     local long = function(one) return n * one + (n - 1) * GAP + BAR_PAD * 2 end
+    -- Keep the main button anchored at TOPLEFT so rolling out/in extends away from it.
+    if bar:GetLeft() and bar:GetTop() then ns.PinCorner(bar, "CrusaderRaidToolsBar") end
     bar:SetSize(vertical and width + BAR_PAD * 2 or long(width), vertical and long(size) or size + BAR_PAD * 2)
     bar.bg:SetVertexColor(0.05, 0.06, 0.08, ns.set.barBgAlpha)
     bar.count = slot

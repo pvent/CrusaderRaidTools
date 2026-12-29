@@ -643,6 +643,19 @@ local function quickPage(p)
     itemList(p, "quick", -132, 19)
 end
 
+local function marksBarPage(p)
+    toggle(p, 0, 0, "Show marks bar", "markBar")
+    toggle(p, 225, 0, "Lock position", "barLocked")
+    toggle(p, 0, -24, "Show mark icons (8 marks)", "markBarIcons")
+    toggle(p, 225, -24, "Show Clear all button", "markBarClear")
+    toggle(p, 0, -46, "Show options (...) button", "markBarMore")
+    ns.TextButton(p, "All bars: on, off and where", 200, function() ns.ToggleBars() end):SetPoint("TOPLEFT", 225, -46)
+    picker(p, 0, -76, "Direction", "markBarLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
+    slider(p, 0, -118, "Scale", "markBarScale", 0.6, 1.8, 0.05, true)
+    slider(p, 225, -118, "Button size", "markBarSize", 16, 40, 2)
+    slider(p, 0, -160, "Background", "markBarBgAlpha", 0, 1, 0.05, true)
+end
+
 local function menuPage(p)
     picker(p, 0, 0, "Menu in the window", "menuStyle", STYLES)
     toggle(p, 225, -14, "Minimap button", "minimap")
@@ -661,7 +674,7 @@ local TABS = {
     { key = "group", label = "Group", width = 60, { { "Invites", groupPage }, { "Raid", raidPage }, { "Audit", auditPage } } },
     { key = "loot", label = "Loot", width = 60, { { "Handing out", handOutPage }, { "Rolls", rollPage }, { "Window & history", lootWindowPage }, { "Look", lootLookPage } } },
     { key = "summon", label = "Summon", width = 70, { { "Requests", summonRequests }, { "Announcements", summonMessages } } },
-    { key = "menu", label = "Menu & bars", width = 90, { { "Quick bar", quickPage }, { "Window menu", menuPage } } },
+    { key = "menu", label = "Menu & bars", width = 90, { { "Quick bar", quickPage }, { "Marks bar", marksBarPage }, { "Window menu", menuPage } } },
 }
 local current = 1
 local testButton

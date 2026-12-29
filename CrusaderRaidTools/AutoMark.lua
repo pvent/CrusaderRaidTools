@@ -660,11 +660,48 @@ local ICON_ORDER = { 8, 7, 6, 5, 4, 3, 2, 1 }
 
 function M.RefreshBar()
     if not bar then return end
-    local on = ns.PanelOn("marks")
+    local showIcons, showClear, showMore = ns.set.markBarIcons, ns.set.markBarClear, ns.set.markBarMore
+    local on = ns.PanelOn("marks") and (showIcons or showClear or showMore)
     bar:SetShown(on)
     if not on then
         if popup then popup:Hide() end
         return
+    end
+    local size = ns.set.markBarSize or 20
+    local gap, pad = 2, 4
+    local vertical = ns.set.markBarLayout == "col"
+    bar:SetScale(ns.set.markBarScale or 1)
+    bar.bg:SetVertexColor(0.06, 0.07, 0.09, ns.set.markBarBgAlpha or 0.85)
+    local pos, maxW, maxH = pad, size, size
+    local function place(b, w, h)
+        b:SetSize(w, h)
+        b:ClearAllPoints()
+        if vertical then
+            b:SetPoint("TOPLEFT", pad, -pos)
+            pos = pos + h + gap
+            maxW = math.max(maxW, w)
+        else
+            b:SetPoint("TOPLEFT", pos, -pad)
+            pos = pos + w + gap
+            maxH = math.max(maxH, h)
+        end
+    end
+    for _, b in ipairs(bar.icons) do
+        b:SetShown(showIcons)
+        if showIcons then
+            b.tex:SetSize(math.max(8, size - 4), math.max(8, size - 4))
+            place(b, size, size)
+        end
+    end
+    bar.clear:SetShown(showClear)
+    if showClear then place(bar.clear, vertical and math.max(26, size) or math.max(26, size + 6), size) end
+    bar.more:SetShown(showMore)
+    if showMore then place(bar.more, vertical and math.max(26, size) or math.max(22, size), size) end
+    if bar:GetLeft() and bar:GetTop() then ns.PinCorner(bar, "CrusaderRaidToolsMarkBar") end
+    if vertical then
+        bar:SetSize(maxW + pad * 2, pos - gap + pad)
+    else
+        bar:SetSize(pos - gap + pad, maxH + pad * 2)
     end
     if popup and popup:IsShown() then
         local text, active = M.Status()
@@ -720,7 +757,8 @@ function ns.CreateMarkBar()
     bar = CreateFrame("Frame", "CrusaderRaidToolsMarkBar", UIParent)
     bar:SetFrameStrata("MEDIUM")
     bar:SetSize(8 * 22 + 52 + 8, 28)
-    ns.Fill(bar, "BACKGROUND", 0.06, 0.07, 0.09, 0.85):SetAllPoints()
+    bar.bg = ns.Fill(bar, "BACKGROUND", 0.06, 0.07, 0.09, 0.85)
+    bar.bg:SetAllPoints()
     ns.MakeMovable(bar, bar, "CrusaderRaidToolsMarkBar", function() return ns.set.barLocked end)
     ns.RestorePosition(bar, "CrusaderRaidToolsMarkBar", "TOP", 0, -60)
     local function drag(b)
@@ -728,16 +766,17 @@ function ns.CreateMarkBar()
         b:SetScript("OnDragStart", bar:GetScript("OnDragStart"))
         b:SetScript("OnDragStop", bar:GetScript("OnDragStop"))
     end
+    bar.icons = {}
     for i, id in ipairs(ICON_ORDER) do
         local b = CreateFrame("Button", nil, bar)
         b:SetSize(20, 20)
-        b:SetPoint("TOPLEFT", 4 + (i - 1) * 22, -4)
         b.bg = ns.Fill(b, "BACKGROUND", 0.14, 0.16, 0.2, 1)
         b.bg:SetAllPoints()
         local tex = b:CreateTexture(nil, "ARTWORK")
         tex:SetPoint("CENTER")
         tex:SetSize(16, 16)
         tex:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. id)
+        b.tex = tex
         b:SetScript("OnClick", function()
             if not UnitExists("target") then return end
             SetRaidTarget("target", GetRaidTargetIndex("target") == id and 0 or id)
@@ -745,13 +784,11 @@ function ns.CreateMarkBar()
         b:SetScript("OnEnter", function() b.bg:SetVertexColor(0.24, 0.42, 0.55, 1) end)
         b:SetScript("OnLeave", function() b.bg:SetVertexColor(0.14, 0.16, 0.2, 1) end)
         drag(b)
+        bar.icons[i] = b
     end
-    local x = 4 + 8 * 22
-    local clear = ns.TextButton(bar, "Clr", 26, function() M.ClearAll() end)
-    clear:SetPoint("TOPLEFT", x, -4)
-    drag(clear)
-    local more = ns.TextButton(bar, "...", 22, togglePopup)
-    more:SetPoint("TOPLEFT", x + 28, -4)
-    drag(more)
+    bar.clear = ns.TextButton(bar, "Clr", 26, function() M.ClearAll() end)
+    drag(bar.clear)
+    bar.more = ns.TextButton(bar, "...", 22, togglePopup)
+    drag(bar.more)
     M.RefreshBar()
 end
