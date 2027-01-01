@@ -1,5 +1,6 @@
 -- The loot window, the window to distribute an item next to it, the roll window for raiders and the one to change an owner.
 local _, ns = ...
+ns.Feature("rolls")
 
 local CONFIRM = 4 -- seconds to press a button a second time
 
@@ -8,33 +9,9 @@ local function colourName(name, class)
     return c and string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name) or name
 end
 
-local function panel(name, title, width, height)
-    local f = CreateFrame("Frame", name, UIParent)
-    f:SetFrameStrata("HIGH")
-    f:SetSize(width, height)
-    f:SetClampedToScreen(true)
-    f:EnableMouse(true)
-    f.bg = ns.Fill(f, "BACKGROUND", 0.06, 0.07, 0.09, 0.97)
-    f.bg:SetAllPoints()
-    f.head = CreateFrame("Frame", nil, f)
-    f.head:SetPoint("TOPLEFT")
-    f.head:SetPoint("TOPRIGHT")
-    f.head:SetHeight(24)
-    ns.Fill(f.head, "BACKGROUND", 0.11, 0.13, 0.17, 1):SetAllPoints()
-    local accent = ns.Fill(f.head, "ARTWORK", 0.31, 0.76, 0.97, 1)
-    accent:SetPoint("BOTTOMLEFT")
-    accent:SetPoint("BOTTOMRIGHT")
-    accent:SetHeight(1)
-    f.title = ns.Text(f.head, 12)
-    f.title:SetPoint("LEFT", 8, 0)
-    f.title:SetText(title)
-    f.x = ns.TextButton(f.head, "X", 20, function() f:Hide() end)
-    f.x:SetPoint("RIGHT", -2, 0)
-    f:Hide()
-    return f
-end
-
-ns.LootPanel = panel
+local panel = ns.LootPanel
+-- The scale from the Look page counts for the loot window and the one that hands out items.
+local function lootBase() return ns.set.lootScale end
 
 local function itemTooltip(owner, link)
     if not link then return end
@@ -74,15 +51,15 @@ local function wornText(r)
     return r.old and ns.ItemName(tonumber(r.old:match("^%d+"))) or "|cff808080empty or not seen|r"
 end
 
+-- The very item the player wears. The gear record is "id:enchant:gem1:gem2:gem3:gem4:suffix", which is how an item link begins,
+-- so the normal tooltip shows the enchant, the gems and what is still empty.
 local function wornItemRef(old)
-    if not old or old == "" then return nil end
-    if type(old) == "string" and old:find("|Hitem:") then
-        return old:match("|H(item:[^|]+)|h") or old
-    end
-    local id = tonumber(tostring(old):match("^(%d+)") or tostring(old):match("item:(%d+)"))
-    if not id then return nil end
-    local _, link = GetItemInfo(id)
-    return link or ("item:" .. id)
+    return type(old) == "string" and old:find("^%d+") and "item:" .. old or nil
+end
+local function linkWorn(old)
+    local ref = wornItemRef(old)
+    local link = ref and select(2, GetItemInfo(ref))
+    if link then HandleModifiedItemClick(link) end
 end
 
 ---------------------------------------------------------------- straight to the banker or disenchanter
@@ -121,8 +98,7 @@ local function setAssigned(name)
 end
 local function chooseAssigned(kind, anchor)
     if not chooser then
-        chooser = panel("CrusaderRaidToolsAssigned", "", 380, 100)
-        chooser:SetFrameStrata("DIALOG")
+        chooser = panel("CrusaderRaidToolsAssigned", "", 380, 100, { fixed = true })
         chooser.now = ns.Text(chooser, 11)
         chooser.now:SetPoint("TOPLEFT", 8, -30)
         chooser.names = {}
@@ -141,6 +117,7 @@ local function chooseAssigned(kind, anchor)
     chooser:ClearAllPoints()
     chooser:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
     chooser:Show()
+    ns.Front(chooser)
     drawChooser()
 end
 
@@ -255,7 +232,7 @@ local function styleLoot()
     local s = ns.set
     local h, font, flags = s.lootRowHeight, ns.MediaPath(ns.FONTS, "font", s.lootFont), s.lootOutline and "OUTLINE" or ""
     local notes = s.lootNotes and h >= 28 -- lower rows only have room for the name
-    loot:SetScale(s.lootScale)
+    ns.FitWindow(loot)
     loot:SetWidth(s.lootWidth)
     loot.bg:SetVertexColor(0.06, 0.07, 0.09, s.lootBgAlpha)
     for i, row in ipairs(lootRows) do
@@ -363,7 +340,7 @@ local function lootClick(row)
 end
 
 local function createLoot()
-    loot = panel("CrusaderRaidToolsLootFrame", "Loot", ns.set.lootWidth, 100)
+    loot = panel("CrusaderRaidToolsLootFrame", "Loot", ns.set.lootWidth, 100, { base = lootBase })
     ns.MakeMovable(loot, loot.head, "CrusaderRaidToolsLootFrame")
     ns.RestorePosition(loot, "CrusaderRaidToolsLootFrame", "TOPLEFT", 60, -160)
     for i = 1, LMAX do
@@ -424,24 +401,31 @@ end
 -- The game's own window stays closed while ours is on.
 local LOOT_EVENTS = { "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_SLOT_CHANGED", "LOOT_CLOSED", "OPEN_MASTER_LOOT_LIST", "UPDATE_MASTER_LOOT_LIST" }
 local replaced
+local function lootWindowOn() return ns.set.lootWindow and ns.FeatureOn("rolls") end
 function ns.ApplyLootWindow()
-    if not LootFrame or replaced == ns.set.lootWindow then return end
-    if ns.set.lootWindow then
+    local on = lootWindowOn()
+    if not LootFrame or replaced == on then return end
+    if on then
         LootFrame:UnregisterAllEvents()
     elseif replaced then
         for _, event in ipairs(LOOT_EVENTS) do pcall(LootFrame.RegisterEvent, LootFrame, event) end
         if loot then loot:Hide() end
     end
-    replaced = ns.set.lootWindow
+    replaced = on
 end
 local warned
 ns.On("PLAYER_ENTERING_WORLD", function()
     ns.ApplyLootWindow()
-    if not warned and IsAddOnLoaded and IsAddOnLoaded("RollFor") then ns.Say("RollFor is running too. Use only one of them, or both will react to loot and rolls.") end
+    if not warned and ns.FeatureOn("rolls") and IsAddOnLoaded and IsAddOnLoaded("RollFor") then ns.Say("RollFor is running too. Use only one of them, or both will react to loot and rolls.") end
     warned = true
 end)
 
 local lootOpen, lootToken, lastQuick = false, 0, 0
+ns.OnFeature("rolls", function(on)
+    lootOpen = false
+    if not on and loot then loot:Hide() end
+    ns.ApplyLootWindow()
+end)
 
 local function autoLootOn(flag)
     if flag ~= nil then return flag and true or false end
@@ -472,10 +456,10 @@ local function quickLoot(flag)
 end
 
 local function showLoot()
-    if not ns.set.lootWindow or not lootOpen or GetNumLootItems() == 0 then return end
+    if not lootWindowOn() or not lootOpen or GetNumLootItems() == 0 then return end
     if not loot then createLoot() end
     preview = nil
-    loot:SetScale(ns.set.lootScale)
+    ns.FitWindow(loot)
     local at = ns.set.lootOpenAt
     if at == "mouse" or at == "game" and GetCVar("lootUnderMouse") == "1" then
         local x, y = GetCursorPosition()
@@ -494,6 +478,7 @@ end
 
 -- For the Look page of the options.
 function ns.PreviewLoot()
+    if not ns.FeatureOn("rolls") then ns.SayOff("rolls") return end
     if lootOpen then return end
     if not loot then createLoot() end
     if loot:IsShown() then loot:Hide() return end
@@ -750,7 +735,7 @@ local function changeSeconds(delta)
 end
 
 local function createDist()
-    dist = panel("CrusaderRaidToolsDistribute", "Distribute", DW, TOP + ROWS * ROW_H + 46)
+    dist = panel("CrusaderRaidToolsDistribute", "Distribute", DW, TOP + ROWS * ROW_H + 46, { base = lootBase })
     ns.MakeMovable(dist, dist.head, "CrusaderRaidToolsDistribute")
     dist.icon = dist:CreateTexture(nil, "ARTWORK")
     dist.icon:SetSize(34, 34)
@@ -895,8 +880,7 @@ local function createDist()
             local parent = self:GetParent()
             local ref = parent and parent.wornRef
             if button == "LeftButton" and IsModifiedClick() and ref then
-                local _, link = GetItemInfo(ref)
-                HandleModifiedItemClick(link or ref)
+                linkWorn(parent.old)
                 return
             end
             rowTooltip(parent)
@@ -905,11 +889,7 @@ local function createDist()
         row:SetScript("OnEnter", rowTooltip)
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
         row:SetScript("OnClick", function()
-            local ref = row.old and wornItemRef(row.old)
-            if ref and IsModifiedClick() then
-                local _, link = GetItemInfo(ref)
-                HandleModifiedItemClick(link or ref)
-            end
+            if row.old and IsModifiedClick() then linkWorn(row.old) end
         end)
     end
     dist.all = ns.TextButton(dist, "Rolled only", 80, function() everybody, offset = not everybody, 0 drawDist() end)
@@ -959,8 +939,9 @@ end
 
 function ns.ShowDistribute()
     if not dist then createDist() end
-    dist:SetScale(ns.set.lootScale)
+    ns.FitWindow(dist)
     if not dist:IsShown() then placeDist() dist:Show() end
+    ns.Front(dist)
     drawDist()
 end
 
@@ -1063,7 +1044,7 @@ end
 
 local function createOwner()
     owner = panel("CrusaderRaidToolsOwner", "", 440, 420)
-    owner:SetFrameStrata("DIALOG")
+    ns.MakeMovable(owner, owner.head, "CrusaderRaidToolsOwner")
     owner.item = ns.Text(owner, 12)
     owner.item:SetPoint("TOPLEFT", 8, -32)
     owner.now = ns.Text(owner, 11)
@@ -1103,5 +1084,6 @@ function ns.EditOwner(entry, anchor)
     owner:ClearAllPoints()
     if anchor and anchor:IsVisible() then owner:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 8, 0) else owner:SetPoint("CENTER") end
     owner:Show()
+    ns.Front(owner)
     drawOwner()
 end

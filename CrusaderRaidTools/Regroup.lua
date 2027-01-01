@@ -1,5 +1,6 @@
 -- Disband a party or raid and rebuild it: same players, subgroups, assistants and master loot.
 local _, ns = ...
+ns.Feature("regroup")
 
 local CONFIRM = 10
 local DISBAND_WAIT = 6                          -- seconds to wait for the group to empty after kicking
@@ -113,6 +114,7 @@ function ns.Disband()
 end
 
 function ns.Disbanding() return disbandUntil ~= nil end
+ns.OnFeature("regroup", function(on) if not on then disbandUntil, ns.db.regroup.till = nil, nil end end)
 
 local function disbandStep()
     if not grouped() or GetNumGroupMembers() <= 1 then

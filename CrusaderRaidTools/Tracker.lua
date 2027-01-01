@@ -88,6 +88,7 @@ function ns.PinCorner(frame, key, bottom)
 end
 
 function ns.MakeMovable(frame, handle, key, locked, growsUp)
+    frame.movable = true
     frame:SetMovable(true)
     frame:SetClampedToScreen(true)
     handle:EnableMouse(true)
@@ -312,6 +313,7 @@ end
 
 local function visible()
     local s = ns.set
+    if not ns.FeatureOn("cooldowns") then return false end
     if ns.testMode then return true end
     return ns.PanelOn("tracker")
 end
@@ -322,7 +324,7 @@ function ns.RefreshTracker()
     tracker:Show()
 
     local s, groups = ns.set, ns.CollectCooldowns()
-    tracker:SetScale(s.scale)
+    ns.SetFrameScale(tracker, s.scale, "tracker", s.growUp)
     tracker.bg:SetVertexColor(0.04, 0.05, 0.07, s.bgAlpha)
     tracker.header:SetShown(s.showTitle)
     tracker.info:SetText(ns.testMode and "Cooldowns  TEST" or "Cooldowns")
@@ -388,7 +390,10 @@ function ns.CreateTracker()
         if done < total then GameTooltip:AddLine(string.format("Talents known for %d of %d players.", done, total), 0.7, 0.76, 0.82) end
     end)
     ns.MakeMovable(tracker, h, "tracker", function() return ns.set.locked end, function() return ns.set.growUp end)
+    tracker:SetScale(ns.set.scale)
     ns.RestorePosition(tracker, "tracker", "CENTER", 320, 0)
+    ns.ListGrip(tracker, { setting = "scale", low = 0.5, high = 2, step = 0.05, refresh = function() ns.RefreshTracker() end,
+        locked = function() return ns.set.locked end, up = function() return ns.set.growUp end })
 end
 
 ---------------------------------------------------------------- minimap button

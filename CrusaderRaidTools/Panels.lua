@@ -1,12 +1,13 @@
 -- The bars and lists on the screen: which are on, where each one shows, and the small panel to set that.
 local _, ns = ...
+ns.Feature()
 
 -- may: only shows while this is true. on, where: names of the settings. frame: global name, to know what can be seen right now.
 ns.PANELS = {
-    { key = "tracker", label = "Cooldowns", on = "shown", where = "visibility", frame = "CrusaderRaidToolsTracker", refresh = function() ns.RefreshTracker() end },
-    { key = "mana", label = "Mana", on = "manaShown", where = "manaWhere", frame = "CrusaderRaidToolsMana", refresh = function() ns.RefreshMana() end },
-    { key = "buffs", label = "My buffs", on = "buffList", where = "buffWhere", frame = "CrusaderRaidToolsBuffs", refresh = function() ns.RefreshBuffs() end },
-    { key = "marks", label = "Marks bar", on = "markBar", where = "markWhere", frame = "CrusaderRaidToolsMarkBar", refresh = function() ns.marks.RefreshBar() end,
+    { key = "tracker", feature = "cooldowns", label = "Cooldowns", on = "shown", where = "visibility", frame = "CrusaderRaidToolsTracker", refresh = function() ns.RefreshTracker() end },
+    { key = "mana", feature = "mana", label = "Mana", on = "manaShown", where = "manaWhere", frame = "CrusaderRaidToolsMana", refresh = function() ns.RefreshMana() end },
+    { key = "buffs", feature = "buffs", label = "My buffs", on = "buffList", where = "buffWhere", frame = "CrusaderRaidToolsBuffs", refresh = function() ns.RefreshBuffs() end },
+    { key = "marks", feature = "marks", label = "Marks bar", on = "markBar", where = "markWhere", frame = "CrusaderRaidToolsMarkBar", refresh = function() ns.marks.RefreshBar() end,
         may = function() return not IsInRaid() or UnitIsGroupLeader("player") or UnitIsGroupAssistant("player") end },
     { key = "bar", label = "Quick bar", on = "barShown", where = "barWhere", frame = "CrusaderRaidToolsBar", refresh = function() ns.RefreshBar() end },
 }
@@ -41,7 +42,7 @@ function ns.PanelOpened(key) return ns.set[byKey[key].on] and opened[key] == zon
 
 function ns.PanelOn(key)
     local p = byKey[key]
-    if not ns.set[p.on] or p.may and not p.may() then return false end
+    if not ns.FeatureOn(p.feature) or not ns.set[p.on] or p.may and not p.may() then return false end
     return opened[key] == zone() or (RULES[ns.set[p.where]] or RULES.always)() and true or false
 end
 
@@ -67,6 +68,7 @@ end
 -- Hides it when it can be seen, else shows it now, wherever you are.
 function ns.TogglePanel(key)
     local p = byKey[key]
+    if not ns.FeatureOn(p.feature) then ns.SayOff(p.feature) return end
     local frame = _G[p.frame]
     local seen = frame and frame:IsShown()
     if p.may and not p.may() then
@@ -106,7 +108,7 @@ function ns.RefreshBars()
         row.tick:SetShown(ns.set[p.on])
         local text = "?"
         for _, w in ipairs(ns.WHERE) do if w[1] == ns.set[p.where] then text = w[2] end end
-        row.where:SetText(text)
+        row.where:SetText(ns.FeatureOn(p.feature) and text or "function is off")
         local on = ns.PanelOn(p.key)
         row.where:SetTextColor(on and 0.4 or 0.65, on and 0.85 or 0.65, on and 0.45 or 0.65)
     end
@@ -114,19 +116,10 @@ function ns.RefreshBars()
 end
 
 local function create()
-    win = CreateFrame("Frame", "CrusaderRaidToolsBars", UIParent)
-    win:SetFrameStrata("DIALOG")
-    win:SetSize(WIDTH, 86 + #ns.PANELS * ROW)
-    win:SetClampedToScreen(true)
-    win:EnableMouse(true)
-    ns.Fill(win, "BACKGROUND", 0.06, 0.07, 0.09, 1):SetAllPoints()
-    local title = ns.Text(win, 12)
-    title:SetPoint("TOPLEFT", 8, -7)
-    title:SetTextColor(0.31, 0.76, 0.97)
-    title:SetText("Bars, and where they show")
-    ns.TextButton(win, "X", 20, function() win:Hide() end):SetPoint("TOPRIGHT", -4, -4)
+    win = ns.LootPanel("CrusaderRaidToolsBars", "Bars, and where they show", WIDTH, 90 + #ns.PANELS * ROW)
+    ns.MakeMovable(win, win.head, "CrusaderRaidToolsBars")
     for i, p in ipairs(ns.PANELS) do
-        local y = -30 - (i - 1) * ROW
+        local y = -34 - (i - 1) * ROW
         local b = CreateFrame("Button", nil, win)
         b:SetSize(140, 20)
         b:SetPoint("TOPLEFT", 8, y)
@@ -158,7 +151,7 @@ local function create()
         b.where:SetWidth(124)
         rows[i] = b
     end
-    local mmY = -30 - #ns.PANELS * ROW
+    local mmY = -34 - #ns.PANELS * ROW
     local mm = CreateFrame("Button", nil, win)
     mm:SetSize(160, 20)
     mm:SetPoint("TOPLEFT", 8, mmY)

@@ -1,5 +1,6 @@
 -- Options window. Every change is applied to the tracker straight away.
 local _, ns = ...
+ns.Feature()
 
 local win
 local refreshers = {}
@@ -632,49 +633,69 @@ end
 
 local STYLES = function() return { { "text", "Full text" }, { "short", "Single letter" }, { "icon", "Icons" } } end
 local function quickPage(p)
-    toggle(p, 0, 0, "Show quick bar", "barShown")
-    toggle(p, 225, 0, "Lock position", "barLocked")
-    toggle(p, 0, -22, "One button, right-click for the rest", "barExpandable")
-    ns.TextButton(p, "All bars: on, off and where", 200, function() ns.ToggleBars() end):SetPoint("TOPLEFT", 225, -22)
-    picker(p, 0, -50, "Buttons", "barStyle", STYLES)
-    picker(p, 225, -50, "Direction", "barLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
-    slider(p, 0, -92, "Button size", "barSize", 18, 44, 2)
-    slider(p, 225, -92, "Background", "barBgAlpha", 0, 1, 0.05, true)
-    itemList(p, "quick", -132, 19)
+    windowRows(p, "barShown", "barWhere", "barLocked")
+    toggle(p, 0, -48, "One button, right-click for the rest", "barExpandable")
+    ns.TextButton(p, "All bars: on, off and where", 200, function() ns.ToggleBars() end):SetPoint("TOPLEFT", 225, -48)
+    picker(p, 0, -76, "Buttons", "barStyle", STYLES)
+    picker(p, 225, -76, "Direction", "barLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
+    slider(p, 0, -118, "Button size", "barSize", 18, 44, 2)
+    slider(p, 225, -118, "Background", "barBgAlpha", 0, 1, 0.05, true)
+    itemList(p, "quick", -158, 19)
 end
 
 local function marksBarPage(p)
-    toggle(p, 0, 0, "Show marks bar", "markBar")
-    toggle(p, 225, 0, "Lock position", "barLocked")
-    toggle(p, 0, -24, "Show mark icons (8 marks)", "markBarIcons")
-    toggle(p, 225, -24, "Show Clear all button", "markBarClear")
-    toggle(p, 0, -46, "Show options (...) button", "markBarMore")
-    ns.TextButton(p, "All bars: on, off and where", 200, function() ns.ToggleBars() end):SetPoint("TOPLEFT", 225, -46)
-    picker(p, 0, -76, "Direction", "markBarLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
-    slider(p, 0, -118, "Scale", "markBarScale", 0.6, 1.8, 0.05, true)
-    slider(p, 225, -118, "Button size", "markBarSize", 16, 40, 2)
-    slider(p, 0, -160, "Background", "markBarBgAlpha", 0, 1, 0.05, true)
+    windowRows(p, "markBar", "markWhere", "markBarLocked")
+    toggle(p, 0, -48, "Mark icons (8 marks)", "markBarIcons")
+    ns.TextButton(p, "All bars: on, off and where", 200, function() ns.ToggleBars() end):SetPoint("TOPLEFT", 225, -48)
+    toggle(p, 0, -72, "Clear all button", "markBarClear")
+    toggle(p, 225, -72, "Options (...) button", "markBarMore")
+    picker(p, 0, -104, "Direction", "markBarLayout", function() return { { "row", "Horizontal" }, { "col", "Vertical" } } end)
+    slider(p, 225, -104, "Background", "markBarBgAlpha", 0, 1, 0.05, true)
+    slider(p, 0, -152, "Scale", "markBarScale", 0.6, 1.8, 0.05, true)
+    slider(p, 225, -152, "Button size", "markBarSize", 16, 40, 2)
 end
 
 local function menuPage(p)
     picker(p, 0, 0, "Menu in the window", "menuStyle", STYLES)
     toggle(p, 225, -14, "Minimap button", "minimap")
     itemList(p, "pages", -52, 24)
+    heading(p, -372, "Size of the windows")
+    hint(p, -392, "Drag the corner at the bottom right of a window to make it bigger or smaller; right-click the corner for the standard size. Cooldowns, Mana, My buffs and the bars show it while the mouse is on them and they are not locked.")
+    ns.TextButton(p, "All windows: standard size", 200, function() ns.ResetWindowSizes() end):SetPoint("TOPLEFT", 0, -440)
+end
+
+local function featuresPage(p)
+    hint(p, 0, "Untick what you do not use. It stops at once: no window, no button, no messages and no work in the background. Your settings and saved data stay, so you can tick it again at any time.")
+    for i, f in ipairs(ns.FEATURES) do
+        local y = -46 - (i - 1) * 30
+        checkbox(p, 0, y, f.label, function() return ns.FeatureOn(f.key) end, function(on) ns.SetFeature(f.key, on) end):SetWidth(480)
+        local tip = ns.Text(p, 10)
+        tip:SetPoint("TOPLEFT", 21, y - 16)
+        tip:SetTextColor(0.6, 0.66, 0.72)
+        tip:SetText(f.tip)
+    end
+    ns.TextButton(p, "Everything on", 120, function()
+        for _, f in ipairs(ns.FEATURES) do ns.SetFeature(f.key, true) end
+        ns.RefreshOptions()
+        changed()
+    end):SetPoint("TOPLEFT", 0, -46 - #ns.FEATURES * 30 - 6)
 end
 
 ---------------------------------------------------------------- window
 
+-- feature: the function a tab, group or page is about, to say so while that is off.
 -- Tab > group > page. A row of buttons only shows when there is something to choose. The keys are for ns.OpenOptions.
 local TABS = {
+    { key = "features", label = "Features", width = 70, { { "Features", featuresPage } } },
     { key = "windows", label = "Windows", width = 70,
-        { key = "cooldowns", label = "Cooldowns", { "Spells", spellsPage }, { "Look", looksPage("") }, { "Behaviour", cooldownBehaviour } },
-        { key = "mana", label = "Mana", { "Players", manaPlayers }, { "Look", looksPage("mana") }, { "Behaviour", manaBehaviour } },
-        { key = "buffs", label = "My buffs", { "Buffs shown", buffChoice }, { "Look", looksPage("buff") }, { "Behaviour", buffBehaviour } },
+        { key = "cooldowns", feature = "cooldowns", label = "Cooldowns", { "Spells", spellsPage }, { "Look", looksPage("") }, { "Behaviour", cooldownBehaviour } },
+        { key = "mana", feature = "mana", label = "Mana", { "Players", manaPlayers }, { "Look", looksPage("mana") }, { "Behaviour", manaBehaviour } },
+        { key = "buffs", feature = "buffs", label = "My buffs", { "Buffs shown", buffChoice }, { "Look", looksPage("buff") }, { "Behaviour", buffBehaviour } },
         { key = "look", label = "Shared look", { "Shared look", sharedLookPage } } },
-    { key = "group", label = "Group", width = 60, { { "Invites", groupPage }, { "Raid", raidPage }, { "Audit", auditPage } } },
-    { key = "loot", label = "Loot", width = 60, { { "Handing out", handOutPage }, { "Rolls", rollPage }, { "Window & history", lootWindowPage }, { "Look", lootLookPage } } },
-    { key = "summon", label = "Summon", width = 70, { { "Requests", summonRequests }, { "Announcements", summonMessages } } },
-    { key = "menu", label = "Menu & bars", width = 90, { { "Quick bar", quickPage }, { "Marks bar", marksBarPage }, { "Window menu", menuPage } } },
+    { key = "group", label = "Group", width = 60, { { "Invites", groupPage, feature = "invites" }, { "Raid", raidPage }, { "Audit", auditPage, feature = "audit" } } },
+    { key = "loot", label = "Loot", width = 60, { { "Handing out", handOutPage, feature = "rolls" }, { "Rolls", rollPage, feature = "rolls" }, { "Window & history", lootWindowPage }, { "Look", lootLookPage, feature = "rolls" } } },
+    { key = "summon", feature = "summon", label = "Summon", width = 70, { { "Requests", summonRequests }, { "Announcements", summonMessages } } },
+    { key = "menu", label = "Menu & bars", width = 90, { { "Quick bar", quickPage }, { "Marks bar", marksBarPage, feature = "marks" }, { "Window menu", menuPage } } },
 }
 local current = 1
 local testButton
@@ -706,10 +727,15 @@ local function selectTab(index, group, sub)
             end
         end
     end
+    local open = tab[tab.at]
+    local key = open[open.at].feature or open.feature or tab.feature
+    win.off:SetShown(not ns.FeatureOn(key))
 end
 
 local function create()
-    win = ns.Window("CrusaderRaidToolsOptions", "Options", 530, 600)
+    win = ns.Window("CrusaderRaidToolsOptions", "Options", 530, 630)
+    win.off = ns.TextButton(win, "|cffffb34dThis function is switched off. Click here for the Features page.|r", 490, function() selectTab(1) end)
+    win.off:SetPoint("BOTTOM", 0, 8)
     local x = 20
     for i, tab in ipairs(TABS) do
         tab.button = ns.TextButton(win, tab.label, tab.width, function() selectTab(i) end)

@@ -1,5 +1,6 @@
 -- Loot history, and which player gains most from an item or tier token.
 local _, ns = ...
+ns.Feature()
 
 local MAX_LOOT, AFTER_KILL = 1000, 30 * 60
 local MIN_GAIN = 0.002      -- share of the gear score; less is noise
@@ -254,13 +255,13 @@ local function nextUnscored()
     end
 end
 ns.Every(function()
-    if not ns.set.lootTooltip or not IsInRaid() or InCombatLockdown() then return end
+    if not ns.FeatureOn("loot") or not ns.set.lootTooltip or not IsInRaid() or InCombatLockdown() then return end
     local g, content = nextUnscored()
     if g then wornScore(g, content) end
 end)
 
 local function addLine(tip)
-    if not ns.set or not ns.set.lootTooltip or not IsInRaid() then return end
+    if not ns.set or not ns.FeatureOn("loot") or not ns.set.lootTooltip or not IsInRaid() then return end
     local _, link = tip:GetItem()
     local id = link and tonumber(link:match("item:(%d+)"))
     if not id or not (TOKENS[id] or ns.ITEMS[id] and QUALITY[(link:match("|cff(%x+)") or ""):lower()]) then return end
@@ -530,6 +531,7 @@ ns.On("CHAT_MSG_LOOT", function(msg)
         drop(award)
         if award.onLooted then award.onLooted() end
     else
+        if not ns.FeatureOn("loot") then return end -- only what was handed out, so wins still count
         local inside, kind = IsInInstance()
         local reserved = ns.IsReserved and ns.IsReserved(id)
         if not inside or kind ~= "raid" or (not reserved and (not QUALITY[link:match("|c%x%x(%x+)"):lower()] or not isGear(id))) then return end
@@ -894,6 +896,7 @@ function ns.ShowLoot()
     ns.UpdateRoster()
     ns.RefreshLoot()
 end
+ns.Feature("loot")
 ns.Command("loot", function() ns.ShowLoot() end)
 
 -- Gear of more players becomes known while the window is open.

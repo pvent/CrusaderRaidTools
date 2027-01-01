@@ -1,5 +1,6 @@
 -- Raid marks: the fixed ones on players, and the marks page. Marks on mobs are given in AutoMark.lua.
 local _, ns = ...
+ns.Feature("marks")
 
 local M = ns.marks
 local NAMES, parseMarks, reserved, mayMark = M.NAMES, M.Parse, M.Reserved, M.MayMark

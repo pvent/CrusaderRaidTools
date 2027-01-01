@@ -1,5 +1,6 @@
 -- Who pulled: the first contact between the group and each mob, taken from the combat log.
 local _, ns = ...
+ns.Feature("pull")
 
 local WAIT, TRIES = 1.5, 4      -- the pull event can come before the first hit
 local FORGET = 5                -- seconds without combat until a fight is over

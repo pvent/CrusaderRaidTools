@@ -1,5 +1,6 @@
 -- Prep audit window: who fits the content, and every slot's gear, enchant and gems.
 local _, ns = ...
+ns.Feature("audit")
 
 local ROWS, ROW_H = 25, 18
 local NAME_W, ROLE_W, FIT_W, CELL_W = 92, 70, 46, 46

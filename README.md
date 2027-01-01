@@ -63,9 +63,13 @@ the log parser does not need it.
 - **Boss pull history** of who was missing consumables or buffs, with kill or wipe and the length.
 - **Unrecognised buffs:** at a boss pull, long buffs on players who seem to lack food or a flask are saved, so missing IDs can be added (`/crt unknown`).
 - **Auto combat log:** automatically turns on `/combatlog` when you enter a raid or dungeon (Options -> Group -> Raid).
-- **Options** have five tabs. *Windows*: what Cooldowns, Mana and My buffs list, their size and behaviour, and one shared look (font,
+- **Options** have six tabs. *Features*: every function of the addon with a checkbox. Without the tick it stops at once: no window, page, button,
+  message or work in the background. Settings and saved data stay. *Windows*: what Cooldowns, Mana and My buffs list, their size and behaviour, and one shared look (font,
   texture, names) that each window can replace with its own. *Group*: invites and raid settings. *Loot*: handing out, rolls, window and
   history. *Summon*. *Menu & bars*. Test mode, on the Windows tab, shows made-up players in Cooldowns and Mana.
+- **Windows** open on top of the others, and a click brings a window to the front. Drag the corner at the bottom right to make one bigger or smaller;
+  a right-click on the corner sets the standard size. Cooldowns, Mana, My buffs, the quick bar and the marks bar show that corner while the mouse is on them and
+  they are not locked. Options -> Menu & bars -> Window menu sets all windows back to the standard size.
 - **Minimap button:** click for the window, right-click to show or hide the cooldowns.
 
 ## Commands
@@ -83,6 +87,7 @@ the log parser does not need it.
 | `/crt unknown` | Buffs that may be unlisted food, flasks or elixirs |
 | `/crt invite` | Invite online guild members of the chosen rank (asks once more) |
 | `/crt import` | Invite from Raid-Helper or a list of names |
+| `/crt arrange` | Move the raid into the groups of the imported composition; again to stop |
 | `/crt words inv, invite me` | Change the invite keywords |
 | `/crt audit`, `/crt audit target`, `/crt audit <name>`, `/crt audit list`, `/crt audit read` | Prep audit window, details of your target or of a player, list the result in your own chat, test reading your target |
 | `/crt assign`, `/crt assign post` | Boss assignments, or post the current boss |
@@ -213,13 +218,14 @@ Trades between two other players are not visible to addons, so change those by h
   distribution window. The first click lets you choose the character from the group (grey: nobody chosen, or not here); a right-click changes it.
   Then press twice to give the item, no roll needed. These items never count as a win. The names are also in Options -> Loot -> Handing out.
 - **Roll from bags.** For items that were looted before a roll, or given to you by mistake. **Roll from bags** on the Rolls page, `/crt bags`, or
-  Alt-click on an item in your bags (in a group; can be switched off in Options -> Loot -> Rolls). The list has rare and better items you can still
-  give away, with the trade time left and who won them. Click one, press Roll as usual, then **Record** the winner and trade the item.
+  Alt-click on an item in your bags (in a group; can be switched off in Options -> Loot -> Rolls). The list has the items you can still
+  give away, of any quality, with the trade time left and who won them. For another item, link it into the box on top. Click one, press Roll as usual, then **Record** the winner and trade the item.
   Rolling a wrongly recorded item again corrects its history entry. **From bags** is also on the loot window, the distribution window and the history.
 - **Reroll.** Every line of the loot history has a **Reroll** button. The new winner takes over that entry, also for others with the addon.
 - **Reserved items below the loot threshold** are kept for a roll too and never picked up by quick loot. The game does not hand those out, so
   **Give** puts the item in your bags and records the winner, and you trade it. If somebody else picks one up, the master looter gets a message.
 - **Won this raid** is always shown. Whether fewer wins go first is a choice for main spec and off-spec separately, both off at first.
+- **Wears now:** point at the item to see exactly what that player wears, in the normal game tooltip with the enchant, the gems and empty sockets.
 - **Gain** is the change in gear score with the item. For an off-spec roll it compares with the off-spec gear seen on that player in the last
   45 days. If none was seen, it shows how close the item comes to the best of its kind, which says nothing about what they have now.
 - **The raid ends** 10 seconds after you leave the group, and the next one counts from zero. After Disband and Reinvite it continues
@@ -240,6 +246,11 @@ Use only one loot addon at a time. To keep another loot window, switch this one 
    Click a section header to tick or untick everyone in it. Bench, late, tentative and absent players start unticked. If a Discord name is not the character name,
    click the character and type the right one; it is remembered for the next raid.
 4. Press **Invite**. You can press it again later for those who did not join.
+5. Once you are in a group, the bar above the list says who is missing. Red lines are players who should be here and are not, with the reason (offline, invited, not in guild).
+   Orange lines on top are players in the group who are not on the list, and yellow means another group than in the composition. **Only problems** hides the rest.
+6. Somebody is here under another name? Press **Match** on the red or the orange line and choose who it is. It is remembered like a typed name.
+7. **Arrange groups** (raid leader or assistant) moves everybody into the group of the composition, one move at a time. It waits while you are in combat.
+   Players without a place are only moved to make room. Press it again when more have joined.
 
 A CSV with a `name` column, or names separated by commas or lines, works too.
 

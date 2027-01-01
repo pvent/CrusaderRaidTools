@@ -3,6 +3,7 @@
 -- One item at a time. Whoever starts the roll is the host; everybody else with the addon follows along with the same
 -- session, so raiders get a roll window and the leaders can vote. Only the game's master looter can hand out loot.
 local _, ns = ...
+ns.Feature("rolls")
 
 local LATE, CONFIRM_WAIT = 60, 4    -- seconds a late roll is still shown, and to wait for the game to give an item
 local TIE_PAUSE = 1.5

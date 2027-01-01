@@ -1,6 +1,7 @@
 -- Who broke crowd control. The server never logs it, so it is worked out: damage on a controlled
 -- mob is remembered, and when the control ends, the last hit just before that broke it.
 local _, ns = ...
+ns.Feature("cc")
 
 local WINDOW = 0.5      -- seconds between the hit and the end of the control (0.15 or less in real logs)
 local TOGETHER = 0.05   -- hits this close to the last one could have broken it too

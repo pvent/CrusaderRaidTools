@@ -1,5 +1,6 @@
 -- Food, flask/elixir and raid buff check for the whole group.
 local _, ns = ...
+ns.Feature("check")
 
 local ROW, ICON = 20, 16
 local COLUMNS = { { key = "food" }, { key = "flask" }, { key = "oil" } }

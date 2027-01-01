@@ -4,6 +4,7 @@
 -- with the best item that was available BEFORE the chosen content, so 100% means "as good as you can be on
 -- the first night". Item level is never used, which is why a crafted belt can beat a newer drop.
 local _, ns = ...
+ns.Feature()
 
 local KEEP_GEAR = 14 * 24 * 3600 -- forget inspected gear after two weeks
 local KEEP_SETS = 45 * 24 * 3600 -- gear per role, to judge off-spec rolls

@@ -1,5 +1,6 @@
 -- Boss assignments: who tanks, heals, interrupts and misdirects, posted to raid chat.
 local _, ns = ...
+ns.Feature("assign")
 
 local MAX_BYTES = 180 -- per field, so a job always fits into one chat line
 local ROWS, COLS, ROW_H, NAME_W = 20, 2, 16, 96

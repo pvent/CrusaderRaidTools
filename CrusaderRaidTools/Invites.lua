@@ -1,5 +1,6 @@
 -- Raid invites by keyword, guild rank or name list, and automatic assist by guild rank or name.
 local _, ns = ...
+ns.Feature()
 
 local INVITE_LEVEL, GIVE_UP, LIST_WAIT, CONFIRM = 70, 120, 600, 10
 
@@ -128,7 +129,7 @@ end
 ---------------------------------------------------------------- keyword
 
 local function onKeyword(text, author)
-    if not ns.set.autoInvite or ns.Disbanding() then return end
+    if not ns.FeatureOn("invites") or not ns.set.autoInvite or ns.Disbanding() then return end
     text = text:lower():match("^%s*(.-)%s*$")
     local match = false
     for _, word in ipairs(ns.SplitList(ns.set.inviteWords)) do match = match or word == text end
@@ -177,6 +178,7 @@ end
 
 local function promote()
     if not IsInRaid() then wipe(promoted) return end
+    if not ns.FeatureOn("invites") then return end
     if not UnitIsGroupLeader("player") or not ns.set.autoAssist and ns.set.assistNames == "" then return end
     local named = {}
     for _, name in ipairs(ns.SplitList(ns.set.assistNames:lower())) do named[ns.ShortName(name) or name] = true end

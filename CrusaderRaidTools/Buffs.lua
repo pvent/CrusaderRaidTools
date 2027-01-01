@@ -1,6 +1,7 @@
 -- Small click-to-cast list of players who miss a buff you can give.
 -- Casting needs secure buttons, which the game locks in combat, so the list hides during fights.
 local _, ns = ...
+ns.Feature("buffs")
 
 local NEXT_ROW = 26
 
@@ -266,14 +267,17 @@ local function create()
     close:SetPoint("RIGHT", -2, 0)
     titleBar = bar
     strip = CreateFrame("Frame", "CrusaderRaidToolsBuffIcons", list)
-    strip:SetFrameStrata("HIGH")
+    strip:SetFrameLevel(list:GetFrameLevel() + 40) -- above the list, but under every window
     strip:EnableMouse(true)
     ns.Fill(strip, "BACKGROUND", 0.06, 0.07, 0.09, 1):SetAllPoints()
     strip:SetScript("OnUpdate", hideStrip)
     strip:Hide()
     bar:SetScript("OnEnter", showStrip)
     ns.MakeMovable(list, bar, "buffs", function() return ns.set.buffLocked end)
+    list:SetScale(ns.set.buffScale)
     ns.RestorePosition(list, "buffs", "TOPLEFT", 200, -180)
+    ns.ListGrip(list, { setting = "buffScale", low = 0.5, high = 2, step = 0.05, secure = true, refresh = function() ns.RefreshBuffs() end,
+        locked = function() return ns.set.buffLocked end })
     nextButton = secureButton("CrusaderRaidToolsBuffNext", NEXT_ROW)
     nextButton:SetPoint("TOPLEFT", 2, -TOP)
     nextButton.bg:SetVertexColor(0.14, 0.3, 0.42, 0.95)
@@ -321,7 +325,7 @@ function ns.RefreshBuffs()
     if not list then create() end
     drawIcons()
     local s = ns.set
-    list:SetScale(s.buffScale)
+    ns.SetFrameScale(list, s.buffScale, "buffs")
     list:SetWidth(s.buffWidth + 4)
     list.bg:SetVertexColor(0.04, 0.05, 0.07, s.buffBgAlpha)
     style(nextButton, NEXT_ROW)

@@ -1,5 +1,6 @@
 -- The mana window: healers by default, plus whoever you want to keep an eye on for Innervate and Mana Tide.
 local _, ns = ...
+ns.Feature("mana")
 
 local HEADER = 17
 local mana
@@ -209,10 +210,10 @@ end
 
 function ns.RefreshMana()
     if not mana then return end
-    if not ns.testMode and not ns.PanelOn("mana") then mana:Hide() return end
+    if not ns.FeatureOn("mana") or not ns.testMode and not ns.PanelOn("mana") then mana:Hide() return end
     mana:Show()
     local s, list, average = ns.set, ns.CollectMana()
-    mana:SetScale(s.manaScale)
+    ns.SetFrameScale(mana, s.manaScale, "mana", s.manaGrowUp)
     mana.bg:SetVertexColor(0.04, 0.05, 0.07, s.manaBgAlpha)
     mana.header:SetShown(s.manaShowTitle)
     mana.info:SetText("Mana" .. (ns.testMode and "  TEST" or average and string.format("  |cffffffff%d%%|r", average * 100 + 0.5) or #list == 0 and "  nobody watched" or ""))
@@ -252,7 +253,10 @@ function ns.CreateMana()
     mana.info:SetTextColor(0.7, 0.76, 0.82)
     ns.OptionsHeader(h, "Mana", "mana")
     ns.MakeMovable(mana, h, "mana", function() return ns.set.manaLocked end, function() return ns.set.manaGrowUp end)
+    mana:SetScale(ns.set.manaScale)
     ns.RestorePosition(mana, "mana", "CENTER", 320, 180)
+    ns.ListGrip(mana, { setting = "manaScale", low = 0.5, high = 2, step = 0.05, refresh = function() ns.RefreshMana() end,
+        locked = function() return ns.set.manaLocked end, up = function() return ns.set.manaGrowUp end })
 end
 
 local function post()

@@ -1,5 +1,6 @@
 -- Items in your bags that can still go to somebody else, to roll them again or for the first time.
 local _, ns = ...
+ns.Feature("rolls")
 
 local RECENT = 12 * 3600
 local WIDTH, ROWS, ROW_H = 460, 12, 26
@@ -244,7 +245,7 @@ ns.On("BAG_UPDATE_DELAYED", reload)
 if ContainerFrameItemButton_OnModifiedClick then
     hooksecurefunc("ContainerFrameItemButton_OnModifiedClick", function(button, click)
         if click ~= "LeftButton" or not IsAltKeyDown() or IsShiftKeyDown() or IsControlKeyDown() then return end
-        if not ns.set or not ns.set.rollBagClick or not (IsInGroup() or IsInRaid()) or not ns.CanRoll() then return end
+        if not ns.set or not ns.FeatureOn("rolls") or not ns.set.rollBagClick or not (IsInGroup() or IsInRaid()) or not ns.CanRoll() then return end
         local bag, slot = button:GetParent():GetID(), button:GetID()
         local link = bag >= 0 and bag <= 4 and linkAt(bag, slot)
         if not link then return end

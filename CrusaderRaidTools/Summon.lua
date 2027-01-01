@@ -1,6 +1,7 @@
 -- Warlock summon queue: group members type 123, a click on the name targets them and casts the ritual.
 -- Status is shared with other warlocks in the format of the SummonHelper addon.
 local _, ns = ...
+ns.Feature("summon")
 
 local PREFIX, SPELL = "SHSUM1", 698
 local MAX_QUEUE, KEEP = 40, 3600 -- requests are forgotten after an hour
@@ -214,7 +215,7 @@ local function placeClicks()
     if not layer then
         layer = CreateFrame("Frame", "CrusaderRaidToolsSummonClicks", UIParent)
         layer:SetFrameStrata("HIGH")
-        layer:SetFrameLevel(win:GetFrameLevel() + 20)
+        ns.PartOf(layer, win:GetParent())
         layer:SetSize(WIDTH - 20, ROWS * ROW_H)
         for i = 1, ROWS do
             local b = CreateFrame("Button", "CrusaderRaidToolsSummonRow" .. i, layer, "SecureActionButtonTemplate")
@@ -229,8 +230,11 @@ local function placeClicks()
     end
     local x, y = rows[1]:GetLeft(), rows[1]:GetTop()
     if not x or not y then return end
-    if layer.x ~= x or layer.y ~= y then
-        layer.x, layer.y = x, y
+    local scale, level = win:GetEffectiveScale() / UIParent:GetEffectiveScale(), win:GetFrameLevel() + 20
+    if layer:GetFrameLevel() ~= level then layer:SetFrameLevel(level) end -- the window went to the front or back
+    if layer.x ~= x or layer.y ~= y or layer.scale ~= scale then
+        layer.x, layer.y, layer.scale = x, y, scale
+        layer:SetScale(scale)
         layer:ClearAllPoints()
         layer:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
     end

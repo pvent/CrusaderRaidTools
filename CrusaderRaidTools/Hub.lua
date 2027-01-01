@@ -45,10 +45,14 @@ ns.ACTIONS = {
 
 -- Both lists can be edited: order and texts are kept in ns.db.pages and ns.db.quick.
 local LISTS = { pages = ns.PAGES, quick = ns.ACTIONS }
+-- The function (see Features.lua) a page or button belongs to, where its key is not the same.
+local FEATURE = { import = "invites", invite = "invites", reserves = "rolls", bags = "rolls", disband = "regroup", reinvite = "regroup", tracker = "cooldowns" }
+local ALWAYS = { options = true, ready = true, bars = true }
 local byKey, byWin = { pages = {}, quick = {} }, {}
 for store, list in pairs(LISTS) do
     for _, p in ipairs(list) do
         p.store, byKey[store][p.key] = store, p
+        p.feature = not ALWAYS[p.key] and (FEATURE[p.key] or p.key) or nil
         if p.win then byWin["CrusaderRaidTools" .. p.win] = p end
     end
 end
@@ -138,8 +142,11 @@ local function navWidth() return ns.set.menuStyle == "text" and 84 or 36 end
 function ns.RefreshHub()
     if not hub or not current then return end
     local w = navWidth()
-    for i, p in ipairs(ns.PageOrder("pages")) do
-        local b = nav[i]
+    local shown = 0
+    for _, p in ipairs(ns.PageOrder("pages")) do if ns.FeatureOn(p.feature) then
+        shown = shown + 1
+        local i, b = shown, nav[shown]
+        b:Show()
         b:SetSize(w - PAD * 2 + 4, ROW_H)
         b:SetPoint("TOPLEFT", 4, -BAR_H - PAD - (i - 1) * (ROW_H + 3))
         b:Draw(p, ns.set.menuStyle, ROW_H + 2)
@@ -151,17 +158,18 @@ function ns.RefreshHub()
             b.bg:SetVertexColor(0.14, 0.16, 0.2, 1)
             b.text:SetTextColor(0.85, 0.88, 0.92)
         end
-    end
+    end end
+    for i = shown + 1, #nav do nav[i]:Hide() end
     hub.side:SetWidth(w)
     current:ClearAllPoints()
     current:SetPoint("TOPLEFT", hub, "TOPLEFT", w, 0)
-    hub:SetSize(w + current:GetWidth(), math.max(current:GetHeight(), BAR_H + PAD * 2 + #nav * (ROW_H + 3)))
+    hub:SetSize(w + current:GetWidth(), math.max(current:GetHeight(), BAR_H + PAD * 2 + shown * (ROW_H + 3)))
     hub.title:SetText(current.title)
 end
 
 local function create()
     hub = CreateFrame("Frame", "CrusaderRaidToolsHub", UIParent)
-    hub:SetFrameStrata("HIGH")
+    ns.Manage(hub, "CrusaderRaidToolsHub")
     hub:EnableMouse(true)
     hub.bg = ns.Fill(hub, "BACKGROUND", 0.06, 0.07, 0.09, 1)
     hub.bg:SetAllPoints()
@@ -218,6 +226,7 @@ function ns.Window(name, title, width, height)
         if byWin[name] then ns.set.lastPage = byWin[name].key end
         ns.RefreshHub()
         hub:Show()
+        ns.Front(hub) -- it may have been open behind another window
     end
     function f:Hide()
         if current == f then hub:Hide() else f.close(f) end
@@ -227,10 +236,17 @@ function ns.Window(name, title, width, height)
 end
 
 function ns.HubOpen() return current ~= nil end
+function ns.CloseFeaturePage(key)
+    local p = current and byWin[current.name]
+    if p and p.feature == key then hub:Hide() end
+end
 
 -- Opens the page used last, or closes the window.
 function ns.ToggleHub()
-    if current then hub:Hide() else (byKey.pages[ns.set.lastPage] or ns.PAGES[1]).fn() end
+    if current then hub:Hide() return end
+    local last = byKey.pages[ns.set.lastPage]
+    if last and ns.FeatureOn(last.feature) then last.fn() return end
+    for _, p in ipairs(ns.PageOrder("pages")) do if ns.FeatureOn(p.feature) then p.fn() return end end
 end
 ns.Command("menu", function() ns.ToggleHub() end)
 
@@ -248,7 +264,7 @@ function ns.RefreshBar()
     local expandable, expanded = ns.set.barExpandable, ns.set.barExpanded
     local shown, longest = {}, #MAIN.label
     for _, p in ipairs(ns.PageOrder("quick")) do
-        if ns.ActionOn(p) then
+        if ns.ActionOn(p) and ns.FeatureOn(p.feature) then
             shown[#shown + 1] = p
             longest = math.max(longest, #ns.PageText(p, "label"))
         end
@@ -309,6 +325,7 @@ function ns.CreateBar()
         b:SetScript("OnDragStop", bar:GetScript("OnDragStop"))
         buttons[i] = b
     end
+    ns.ListGrip(bar, { setting = "barSize", low = 18, high = 44, step = 2, refresh = function() ns.RefreshBar() end, locked = function() return ns.set.barLocked end })
     ns.RefreshBar()
 end
 

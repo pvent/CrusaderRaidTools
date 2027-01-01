@@ -1,5 +1,6 @@
 -- Automatic raid marks: which pack is ours, which mob gets which mark, who in the raid does it, and the marks bar.
 local _, ns = ...
+ns.Feature("marks")
 
 local M = {}
 ns.marks = M
@@ -121,7 +122,7 @@ local peers = {}          -- [guid] = { on, claim, seen }
 local sentAt, sentState, listenUntil, wasGrouped = -100, nil, 0, false
 local lastPrimary
 
-local function wants() return (ns.set.markPacks or ns.set.markKeep) and not ns.set.markSlave end
+local function wants() return ns.FeatureOn("marks") and (ns.set.markPacks or ns.set.markKeep) and not ns.set.markSlave end
 local function able(m) return not IsInRaid() or UnitIsGroupLeader(m.unit) or UnitIsGroupAssistant(m.unit) end
 
 function M.Primary()
@@ -157,6 +158,9 @@ local function tell(ask)
     sentAt, sentState = GetTime(), on .. "~" .. (ns.db.markClaim or 0)
     ns.Send("P~" .. UnitGUID("player") .. "~" .. sentState .. "~" .. (ask and 1 or 0))
 end
+
+-- Switched off or on again: the others must know whether this client still marks.
+ns.OnFeature("marks", function() if IsInGroup() then tell() end end)
 
 local function watchPeers()
     local grouped = IsInGroup() or IsInRaid()
@@ -670,7 +674,7 @@ function M.RefreshBar()
     local size = ns.set.markBarSize or 20
     local gap, pad = 2, 4
     local vertical = ns.set.markBarLayout == "col"
-    bar:SetScale(ns.set.markBarScale or 1)
+    ns.SetFrameScale(bar, ns.set.markBarScale or 1, "CrusaderRaidToolsMarkBar")
     bar.bg:SetVertexColor(0.06, 0.07, 0.09, ns.set.markBarBgAlpha or 0.85)
     local pos, maxW, maxH = pad, size, size
     local function place(b, w, h)
@@ -714,28 +718,22 @@ end
 
 local function togglePopup()
     if not popup then
-        popup = CreateFrame("Frame", "CrusaderRaidToolsMarkPopup", UIParent)
-        popup:SetFrameStrata("DIALOG")
-        popup:SetSize(196, 80)
-        popup:SetClampedToScreen(true)
-        popup:EnableMouse(true)
-        ns.Fill(popup, "BACKGROUND", 0.06, 0.07, 0.09, 0.95):SetAllPoints()
+        popup = ns.LootPanel("CrusaderRaidToolsMarkPopup", "Raid marks", 196, 102, { fixed = true })
         popup.status = ns.Text(popup, 11)
-        popup.status:SetPoint("TOPLEFT", 6, -6)
-        popup.status:SetWidth(164)
-        ns.TextButton(popup, "X", 18, function() popup:Hide() end):SetPoint("TOPRIGHT", -3, -3)
+        popup.status:SetPoint("TOPLEFT", 6, -32)
+        popup.status:SetWidth(184)
         local function pbtn(x, y, w, label, fn)
             local b = ns.TextButton(popup, label, w, function() fn() M.RefreshBar() end)
             b:SetPoint("TOPLEFT", x, y)
             return b
         end
-        pbtn(4, -26, 92, "Re-mark pack", M.Remark)
-        pbtn(100, -26, 92, "Clear all", function() M.ClearAll() end)
-        popup.auto = pbtn(4, -52, 92, "", function()
+        pbtn(4, -50, 92, "Re-mark pack", M.Remark)
+        pbtn(100, -50, 92, "Clear all", function() M.ClearAll() end)
+        popup.auto = pbtn(4, -76, 92, "", function()
             ns.set.markPacks = not ns.set.markPacks
             M.Changed()
         end)
-        popup.role = pbtn(100, -52, 92, "", function()
+        popup.role = pbtn(100, -76, 92, "", function()
             if select(2, M.Status()) then M.StepDown() else M.TakeOver() end
         end)
         popup:Hide()
@@ -744,7 +742,7 @@ local function togglePopup()
     if popup:IsShown() then popup:Hide() return end
     popup:ClearAllPoints()
     local bottom = bar:GetBottom()
-    if bottom and bottom < 90 then
+    if bottom and bottom < 110 then
         popup:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 0, 4)
     else
         popup:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -4)
@@ -759,7 +757,8 @@ function ns.CreateMarkBar()
     bar:SetSize(8 * 22 + 52 + 8, 28)
     bar.bg = ns.Fill(bar, "BACKGROUND", 0.06, 0.07, 0.09, 0.85)
     bar.bg:SetAllPoints()
-    ns.MakeMovable(bar, bar, "CrusaderRaidToolsMarkBar", function() return ns.set.barLocked end)
+    ns.MakeMovable(bar, bar, "CrusaderRaidToolsMarkBar", function() return ns.set.markBarLocked end)
+    bar:SetScale(ns.set.markBarScale)
     ns.RestorePosition(bar, "CrusaderRaidToolsMarkBar", "TOP", 0, -60)
     local function drag(b)
         b:RegisterForDrag("LeftButton")
@@ -790,5 +789,6 @@ function ns.CreateMarkBar()
     drag(bar.clear)
     bar.more = ns.TextButton(bar, "...", 22, togglePopup)
     drag(bar.more)
+    ns.ListGrip(bar, { setting = "markBarScale", low = 0.6, high = 1.8, step = 0.05, refresh = M.RefreshBar, locked = function() return ns.set.markBarLocked end })
     M.RefreshBar()
 end

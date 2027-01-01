@@ -1,6 +1,7 @@
 -- Shares blessing assignments with PallyPower. With PallyPower installed its own tables are used, so both always show the
 -- same. Without it this file speaks its messages (prefix PLPWR), only the ones that old (2.4.3) and new (2.5.3) versions both read.
 local _, ns = ...
+ns.Feature("bless")
 
 local P = {}
 ns.pally = P
@@ -334,7 +335,7 @@ end)
 
 -- For My buffs: slot in ns.BLESSINGS, and true when it is for this player only. false: nothing from me. nil: no assignments.
 function P.For(m)
-    if not ns.set.buffPally or not isPaladin() then return nil end
+    if not ns.FeatureOn("bless") or not ns.set.buffPally or not isPaladin() then return nil end
     local name, any = me(), false
     for c = 1, #P.CLASSES do
         if P.Get(name, c) > 0 or next((row(singles(), name) or {})[c] or {}) then any = true break end

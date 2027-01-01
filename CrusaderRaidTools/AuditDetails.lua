@@ -1,5 +1,6 @@
 -- Prep audit in detail: icons and tooltips, posting what to fix, and the window about one player.
 local _, ns = ...
+ns.Feature("audit")
 
 local A = {}
 ns.audit = A
@@ -436,22 +437,10 @@ local function step(delta)
 end
 
 local function create()
-    win = CreateFrame("Frame", "CrusaderRaidToolsAuditDetails", UIParent)
-    win:Hide()
-    win:SetFrameStrata("DIALOG")
-    win:SetSize(WIDTH, 200)
-    win:EnableMouse(true)
-    ns.Fill(win, "BACKGROUND", 0.06, 0.07, 0.09, 0.98):SetAllPoints()
-    local head = CreateFrame("Frame", nil, win)
-    head:SetPoint("TOPLEFT")
-    head:SetPoint("TOPRIGHT")
-    head:SetHeight(26)
-    ns.Fill(head, "BACKGROUND", 0.12, 0.14, 0.18, 1):SetAllPoints()
+    win = ns.LootPanel("CrusaderRaidToolsAuditDetails", "", WIDTH, 200)
+    local head = win.head
     ns.MakeMovable(win, head, "CrusaderRaidToolsAuditDetails")
     ns.RestorePosition(win, "CrusaderRaidToolsAuditDetails", "TOP", 0, -60)
-    win.title = ns.Text(head, 14)
-    win.title:SetPoint("LEFT", 10, 0)
-    ns.TextButton(head, "X", 20, function() win:Hide() end):SetPoint("RIGHT", -4, 0)
     ns.TextButton(head, ">", 20, function() step(1) end):SetPoint("RIGHT", -30, 0)
     ns.TextButton(head, "<", 20, function() step(-1) end):SetPoint("RIGHT", -54, 0)
     win.role = ns.TextButton(win, "", 80, function()
@@ -497,6 +486,7 @@ function ns.ShowAuditDetails(id, name, class)
     guid, fallback = id, { name = name or "Unknown", class = class }
     A.ForgetPost()
     win:Show()
+    ns.Front(win)
     ns.RefreshAuditDetails()
 end
 

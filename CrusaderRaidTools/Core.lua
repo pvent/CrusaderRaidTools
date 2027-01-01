@@ -11,30 +11,48 @@ local MAX_LOG, MAX_SNAPSHOTS = 300, 100
 ns.byKey, ns.byId, ns.byName = {}, {}, {}
 ns.roster, ns.byGuid = {}, {}
 
+-- Functions the user can switch off (see Features.lua). A file names its function at the top with ns.Feature("key"), or none
+-- with ns.Feature(); whatever it registers below is skipped while that function is off.
+local feature
+local featureHooks = {}
+function ns.Feature(key) feature = key end
+function ns.FeatureOn(key) return key == nil or not (ns.db and ns.db.off[key]) end
+function ns.OnFeature(key, fn) featureHooks[key] = featureHooks[key] or {} table.insert(featureHooks[key], fn) end
+function ns.FeatureChanged(key, on) for _, fn in ipairs(featureHooks[key] or {}) do fn(on) end end
+local function gate(fn, answer)
+    local key = feature
+    if not key then return fn end
+    return function(...)
+        if ns.FeatureOn(key) then return fn(...) end
+        if answer then ns.SayOff(key) end
+    end
+end
+
 -- Other files add their own event handlers and once-per-second jobs here.
+-- PLAYER_ENTERING_WORLD always runs: it prepares saved data that is needed once the function is switched on.
 local extra, jobs = {}, {}
 function ns.On(event, fn)
     extra[event] = extra[event] or {}
-    table.insert(extra[event], fn)
+    table.insert(extra[event], event == "PLAYER_ENTERING_WORLD" and fn or gate(fn))
 end
-function ns.Every(fn) jobs[#jobs + 1] = fn end
+function ns.Every(fn) jobs[#jobs + 1] = gate(fn) end
 
 -- fn(event, srcGuid, srcName, srcFlags, dstGuid, dstName, dstFlags, spellId, spellName) for every combat log line,
 -- so return early. Pull hooks get the saved boss pull: { t, boss, lines, result, length }.
 local combatHooks, pullHooks, pullEndHooks = {}, {}, {}
-function ns.OnCombatLog(fn) combatHooks[#combatHooks + 1] = fn end
-function ns.OnPull(fn) pullHooks[#pullHooks + 1] = fn end
-function ns.OnPullEnd(fn) pullEndHooks[#pullEndHooks + 1] = fn end
+function ns.OnCombatLog(fn) combatHooks[#combatHooks + 1] = gate(fn) end
+function ns.OnPull(fn) pullHooks[#pullHooks + 1] = gate(fn) end
+function ns.OnPullEnd(fn) pullEndHooks[#pullEndHooks + 1] = gate(fn) end
 
 -- Extra slash commands: fn(argument in lower case, argument as typed).
 local commands = {}
-function ns.Command(name, fn) commands[name] = fn end
+function ns.Command(name, fn) commands[name] = gate(fn, true) end
 
 -- Addon messages "KIND~own guid~rest" of other files: fn(roster entry of the sender, rest).
 -- ns.spoke: everybody whose addon was heard since the last reload.
 local messages = {}
 ns.spoke = {}
-function ns.OnMessage(kind, fn) messages[kind] = fn end
+function ns.OnMessage(kind, fn) messages[kind] = gate(fn) end
 
 function ns.Say(text)
     DEFAULT_CHAT_FRAME:AddMessage("|cff4fc3f7CrusaderRaidTools|r " .. text)
@@ -120,7 +138,7 @@ end
 local function initDB()
     if type(CrusaderRaidToolsDB) ~= "table" then CrusaderRaidToolsDB = {} end
     local db = CrusaderRaidToolsDB
-    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "pally", "manaWatch", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "night", "reserves", "gearSets", "regroup", "summon", "pages", "quick", "packs", "settings", "enabled", "order", "pos" }) do
+    for _, field in ipairs({ "cds", "known", "log", "snapshots", "oils", "breaks", "blessFor", "buffOn", "pally", "manaWatch", "unknownBuffs", "signups", "aliases", "gear", "roles", "assign", "marks", "loot", "night", "reserves", "gearSets", "regroup", "summon", "pages", "quick", "packs", "settings", "enabled", "order", "pos", "scales", "off" }) do
         if type(db[field]) ~= "table" then db[field] = {} end
     end
     if type(db.summon.queue) ~= "table" then db.summon.queue = {} end
@@ -136,6 +154,9 @@ local function initDB()
         set.lootConfirm = (set.lootConfirmLoot or set.lootConfirmDist) and "all" or set.lootConfirmDelete and "delete" or "never"
         set.lootConfirmLoot, set.lootConfirmDist, set.lootConfirmDelete = nil, nil, nil
     end
+    -- Up to 2.17 the marks bar was locked together with the quick bar, and the loot window let a little shine through.
+    if set.markBarLocked == nil then set.markBarLocked = set.barLocked end
+    if set.lootBgAlpha == 0.97 then set.lootBgAlpha = 1 end
     if not next(set) then
         for k, v in pairs(ns.FIRST_START) do set[k] = v end
     end
@@ -682,6 +703,8 @@ end
 local function onCast(guid, sp, target)
     local m = ns.byGuid[guid]
     if not m or m.class ~= sp.class then return end
+    local on = ns.FeatureOn("cooldowns")
+    if not on and sp.key ~= "MD" then return end -- who pulled needs Misdirection
     local left, duration = ns.Remaining(guid, sp.key)
     if left > 0 and duration - left < 10 then -- same cast seen through a second event
         local cd = ns.db.cds[guid][sp.key]
@@ -694,6 +717,7 @@ local function onCast(guid, sp, target)
     ns.db.cds[guid][sp.key] = nil
     ns.SetCD(guid, sp.key, duration, duration, target)
 
+    if not on then return end
     local log = ns.db.log
     log[#log + 1] = { t = ns.Now(), who = m.name, class = m.class, key = sp.key, target = target }
     while #log > MAX_LOG do table.remove(log, 1) end
@@ -732,7 +756,7 @@ local function onCombatLog()
     local _, event, _, srcGuid, srcName, srcFlags, _, dstGuid, dstName, dstFlags, _, spellId, spellName = CombatLogGetCurrentEventInfo()
     trackOil(event, srcGuid, dstGuid, spellId, spellId)
     if event == "UNIT_DIED" then ns.BossDied(dstName) end
-    ns.TrackBreaks(event, srcGuid, srcName, dstGuid, dstName, spellId, spellName)
+    if ns.FeatureOn("cc") then ns.TrackBreaks(event, srcGuid, srcName, dstGuid, dstName, spellId, spellName) end
     for _, fn in ipairs(combatHooks) do fn(event, srcGuid, srcName, srcFlags, dstGuid, dstName, dstFlags, spellId, spellName) end
     if event ~= "SPELL_CAST_SUCCESS" and event ~= "SPELL_RESURRECT" then return end
     local sp = ns.byId[spellId] or ns.byName[spellName]
@@ -856,7 +880,7 @@ local handlers = {
         end
     end,
     READY_CHECK = function()
-        if ns.set.readyCheck then ns.ShowReadiness(true) end
+        if ns.set.readyCheck and ns.FeatureOn("check") then ns.ShowReadiness(true) end
     end,
 }
 
@@ -966,12 +990,12 @@ for name, fn in pairs({
         ns.Say("Cleared cooldowns, confirmed spells and history. Settings kept.")
     end,
     reset = function()
-        ns.db.settings, ns.db.enabled, ns.db.order, ns.db.pos = nil, nil, nil, nil
+        ns.db.settings, ns.db.enabled, ns.db.order, ns.db.pos, ns.db.scales, ns.db.off = nil, nil, nil, nil, nil, nil
         ReloadUI()
     end,
     help = function()
         ns.Say("/crt - options | show | lock | test | check [raid] | audit [target, list, read, name] | buffs | mana [post, edit] | cc | unknown | invite | import | words | log | history | sync | version | clear | reset")
-        ns.Say("Raid leading: /crt assign | bless [test, post] | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite | summon")
+        ns.Say("Raid leading: /crt assign | bless [test, post] | marks [packs, post, remark, clear, take, slave, bar] | loot | pulled [raid] | disband | reinvite | arrange | summon")
         ns.Say("Loot: /crt roll [item] | rolls [reset, resume]. As master looter, click an item in the loot window.")
         ns.Say("Window: /crt menu | bar [text, short, icon, lock] | bars [all]")
     end,

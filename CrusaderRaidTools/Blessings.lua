@@ -1,5 +1,6 @@
 -- The Blessings page: which paladin gives which class what, shared with PallyPower, and the test of all addons.
 local _, ns = ...
+ns.Feature("bless")
 
 local P = ns.pally
 local LABEL_W, COL_W, ROW, COLS, MEMBERS = 128, 82, 21, 8, 10
