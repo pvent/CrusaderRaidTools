@@ -1,0 +1,42 @@
+{
+  "exportedAt": "2027-01-02T06:38:35.805Z",
+  "groupCount": 1,
+  "groups": [
+    {
+      "group": 1,
+      "name": "Group 1",
+      "players": [
+        {
+          "position": 1,
+          "slotKey": "1|1",
+          "userId": "1472618075298730248",
+          "name": "Barsafael"
+        },
+        {
+          "position": 2,
+          "slotKey": "1|2",
+          "userId": "983368201880625162",
+          "name": "Catrii/Norden"
+        },
+        {
+          "position": 3,
+          "slotKey": "1|3",
+          "userId": "223519059147227136",
+          "name": "Tropicmeow/nango"
+        },
+        {
+          "position": 4,
+          "slotKey": "1|4",
+          "userId": "232141626393362432",
+          "name": "Pallydon"
+        },
+        {
+          "position": 5,
+          "slotKey": null,
+          "userId": null,
+          "name": null
+        }
+      ]
+    }
+  ]
+}

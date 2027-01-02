@@ -1,0 +1,75 @@
+
+(() => {
+    const groups = [];
+
+    document.querySelectorAll(
+        '#capture .raidplan-group'
+    ).forEach((groupElement, groupIndex) => {
+
+        const groupName =
+            groupElement.querySelector('.raidplan-group-title')
+                ?.textContent.trim() || `Group ${groupIndex + 1}`;
+
+        const players = [];
+
+        groupElement.querySelectorAll('.raid-slot')
+            .forEach((slotElement, slotIndex) => {
+
+                const slot = slotElement.querySelector(
+                    '.raid-slot-element'
+                );
+
+                const nameElement = slot?.querySelector(
+                    '.raid-slot-name-text'
+                );
+
+                const icon = slot?.querySelector(
+                    '.raid-slot-icon img'
+                );
+
+                players.push({
+                    position: slotIndex + 1,
+
+                    slotKey: slot?.dataset.slotkey || null,
+
+                    userId: slot?.dataset.userid || null,
+
+                    name: nameElement?.textContent.trim() || null
+                });
+            });
+
+if (players.some(player => player.userId || player.name)) {
+    groups.push({
+        group: groupIndex + 1,
+        name: groupName,
+        players
+    });
+}
+    });
+
+    const result = {
+        exportedAt: new Date().toISOString(),
+        groupCount: groups.length,
+        groups
+    };
+
+    const json = JSON.stringify(result, null, 2);
+
+    const blob = new Blob(
+        [json],
+        { type: 'application/json' }
+    );
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'raid-composition.json';
+    link.click();
+
+    URL.revokeObjectURL(url);
+
+    console.log('Raid composition exported:', result);
+
+    return result;
+})();
